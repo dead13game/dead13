@@ -71,6 +71,13 @@ function requirePlayer(
 }
 
 
+describe("modes/league — 默认配置", () => {
+  it("默认 maxRounds 与产品配置一致（30）", () => {
+    const mode = createLeagueMatchMode() as LeagueModeRuntime;
+    expect(mode.info.maxRounds).toBe(30);
+  });
+});
+
 describe("modes/league — 规则修正 DC-1/DC-2", () => {
   it("每场都从 4 回合和平期开始(不再依赖 context 安装时机)", () => {
     const { state, mode } = makeLeague();

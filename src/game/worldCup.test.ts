@@ -9,6 +9,8 @@ import {
   calculateGroupStandings,
   checkGroupAdvancement,
   recordGroupMatchResult,
+  getPlayerMatchOrdinal,
+  getNextPlayerGroupMatch,
 } from "./worldCup.js";
 import { KNOCKOUT_OPPONENT_POOLS } from "./worldCupConstants.js";
 import type { GroupMatchOutcome, WorldCupState } from "./worldCup.js";
@@ -87,8 +89,25 @@ describe("世界杯小组赛积分", () => {
   });
 });
 
-describe("世界杯小组赛同分规则（确定性，不加赛）", () => {
-  /** 直接记一场已结束的小组赛（部分赛程用于拉开净胜球，见下面说明） */
+describe("世界杯玩家场次序号", () => {
+  it("不依赖 groupMatches 下标：非玩家场次排到前面也能取对对手角色序号", () => {
+    const state = newState();
+    const aiMatch = state.groupMatches.pop();
+    if (!aiMatch) throw new Error("测试局面缺少小组赛");
+    state.groupMatches.unshift(aiMatch);
+
+    const firstPlayerIdx = getNextPlayerGroupMatch(state);
+    expect(firstPlayerIdx).toBe(1);
+    expect(getPlayerMatchOrdinal(state, firstPlayerIdx)).toBe(0);
+
+    state.groupMatches[firstPlayerIdx].played = true;
+    const secondPlayerIdx = getNextPlayerGroupMatch(state);
+    expect(secondPlayerIdx).toBe(2);
+    expect(getPlayerMatchOrdinal(state, secondPlayerIdx)).toBe(1);
+  });
+});
+
+describe("世界杯小组赛同分规则（确定性，不加赛）", () => {  /** 直接记一场已结束的小组赛（部分赛程用于拉开净胜球，见下面说明） */
   function play(
     state: WorldCupState,
     home: number,

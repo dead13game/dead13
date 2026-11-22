@@ -204,6 +204,21 @@ export function getNextPlayerGroupMatch(state: WorldCupState): number {
   return state.groupMatches.findIndex((m) => m.isPlayerMatch && !m.played);
 }
 
+/**
+ * 玩家场次序号（0-based）：该 match 之前（不含自身）有几场玩家比赛。
+ * `_groupOpponentChars` 按「玩家第 N 场」存对手角色，不能直接用 groupMatches 下标查，
+ * 否则赛程顺序一改（例如把非玩家场次排到前面）就会错位。
+ */
+export function getPlayerMatchOrdinal(
+  state: WorldCupState,
+  matchIdx: number,
+): number {
+  if (matchIdx < 0) return -1;
+  return state.groupMatches
+    .slice(0, matchIdx)
+    .filter((m) => m.isPlayerMatch).length;
+}
+
 /** 自动模拟所有非玩家小组赛（随机胜负平） */
 export function simulateNonPlayerMatches(state: WorldCupState): void {
   state.groupMatches.forEach((match) => {

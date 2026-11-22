@@ -112,7 +112,7 @@ export interface LeagueModeRuntime extends LeagueMode {
 
 export function createLeagueMatchMode({
   playerTeamId = 0,
-  maxRounds = 20,
+  maxRounds = 30,
   cardBonus = null,
   hooks = {},
 }: LeagueModeOptions = {}): LeagueMode {

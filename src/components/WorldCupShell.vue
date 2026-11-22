@@ -448,11 +448,11 @@ function handleWCSave(saveData: WorldCupSaveData): void {
     useAI: props.useAI,
     artifactId:
       gameState.players.find(
-        (p) => p.characterId === matchState?.value?.playerCharId,
+        (p) => p.uid === matchState?.value?.playerUid,
       )?.artifact.id ?? null,
     opponentArtifactId:
       gameState.players.find(
-        (p) => p.characterId === matchState?.value?.opponentCharId,
+        (p) => p.uid === matchState?.value?.opponentUid,
       )?.artifact.id ?? null,
   };
 

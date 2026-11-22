@@ -406,7 +406,7 @@
 | --- | --- |
 | 进球 | `modes/match.ts:214 checkGameOver`：存活 ≤1 时按 **uid** 判进球归属（:232，KB-7），`elimGuard` 防重入 |
 | 每命重置 | `startNextLifeImpl`（`match.ts:461`）：`matchRound++` → 存天气 → `initGame(keepLog:true, forcePeace:true)` → 还原天气 → 按 uid 恢复名字 → 重挂圣遗物 → `turn.resync=true` |
-| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:327） |
+| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:329） |
 | 换人（手动双步） | `executeOpponentSubstitution`（:288）；控制器 `handlePlayerSubstitution`（`useWorldCupController.ts:524`）→ `handleOpponentSubstitution`（:532）；UI 判定分支在 `WorldCupShell.vue:571-593` |
 | **T-7 双方独立计数** | `match.substitutionsLeft` 与 `match.opponentSubstitutionsLeft` 各自 `--`（:262/:296）、各自 `>0` 才能换（:248/:284）；初始各 3（`MATCH_CONFIG.maxSubstitutions`，`modes/constants.ts:22`）；进加时各 +1（`startExtraTime` :436-437），点球不再加 |
 | 加时 | `checkMatchEnd`（:370）：第 90 回合平分且非小组赛 → `startExtraTime`（:431）把 `maxRounds` 改 120 |
@@ -546,7 +546,7 @@
 
 ## 9. 测试地图
 
-**结论：全量基线 29 文件 / 327 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
+**结论：全量基线 29 文件 / 329 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
 
 | 改哪块 | 先跑 | 条数 |
 | --- | --- | --- |
@@ -557,15 +557,15 @@
 | 普攻/防御/赌命/结盟命令 | `flow/flow.test.ts`、`v35-flow.test.ts`、`api.test.ts` | 7 + 11 + 6 |
 | 某个角色 | 该角色测试（下表）；没有就补 | 见 §4 表 |
 | 团战 | `modes/brawl.test.ts` + `composables/useBrawlController.test.ts` | 15 + 5 |
-| 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 16+14+6+3 |
-| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+10+7 |
+| 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 17+14+6+3 |
+| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+11+7 |
 | 存档 | `persistence/save.test.ts` + `core/core.test.ts`（JSON 往返） | 8 + 13 |
 | 单机 | `solo/logic/solo.test.ts` | 27 |
 | 骰子 | `diceWar.test.ts` | 34 |
 | 分层 / 目标解析护栏 | `guard/layers.test.ts`、`guard/target-resolution.test.ts` | 4 + 4 |
 | 版本号 | `version.test.ts` | 1 |
 
-> 全量基线 29 文件 / 327 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
+> 全量基线 29 文件 / 329 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
 
 ---
 
@@ -721,7 +721,7 @@
 4. 团战 `filterPending` 里 `attack:investigate` 排除塔的分支不可达（§5「14 橘雪梨」的坑）——按代码推断，**未写复现测试验证**「调查在团战确实能选塔」。
 5. `modes/brawl.ts:145-147` 用 `Object.assign(p, { revivedThisRound: true })` 写布尔值，而 `types.ts:183` 声明成 `revivedThisRound?: boolean`、注释说「中心契约笔误」——我读到的 `types.ts` 是 boolean，与注释描述的「声明成 number」**不一致**，可能注释描述的是修好前的状态。
 6. 骰子 `TB-2`（4 处 `rollDiceN` 传 rng 工厂）仍在 `KNOWN_BUGS` 里标"未修"，本次未逐行核对这 4 处是否已替换。
-7. 测试基线：**29 文件 / 327 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
+7. 测试基线：**29 文件 / 329 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
 8. `src/game/gameLogger.ts` 只做了引用核对（`createGameLogger` 被 `api.ts:89`、`view.ts` 与单机使用），**未逐行阅读其 488 行实现**；§6.13 里关于 `devLog` 的断言只覆盖「注入点与空壳回退」。
 
 **未做**：未运行 `npm run test` / `typecheck` / `build`（任务要求不跑构建）；未修改任何其他文件（`git status` 只显示新增 `docs/IMPL.md`）；未执行任何会改仓库状态的 git 操作。

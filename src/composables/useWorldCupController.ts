@@ -3,6 +3,7 @@ import {
   createWorldCupState,
   initGroupMatches,
   getNextPlayerGroupMatch,
+  getPlayerMatchOrdinal,
   recordGroupMatchResult,
   simulateNonPlayerMatches,
   calculateGroupStandings,
@@ -169,7 +170,9 @@ export function useWorldCupController() {
     }
 
     const match = wcState.groupMatches[matchIdx];
-    const opponentCharId = wcState._groupOpponentChars?.[matchIdx] ?? 0;
+    // _groupOpponentChars 按「玩家第 N 场」存，不能拿 groupMatches 下标直接查
+    const opponentCharId =
+      wcState._groupOpponentChars?.[getPlayerMatchOrdinal(wcState, matchIdx)] ?? 0;
     const playerCharId = startingCharId || wcState._lastPlayerChar || 0;
 
     const mode = buildMatchMode({
@@ -642,9 +645,7 @@ export function useWorldCupController() {
   });
   const currentCharName = computed(() => {
     const ms = matchState.value;
-    const p = gameState.players.find(
-      (pl) => ms && pl.characterId === ms.playerCharId,
-    );
+    const p = gameState.players.find((pl) => ms && pl.uid === ms.playerUid);
     return legacyCharacterName(p) || "";
   });
 

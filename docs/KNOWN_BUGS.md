@@ -27,6 +27,8 @@
 | KB-20 | 牌库只剩 1 张时赌命先抽后判，抽到的牌被吞 | ✅ 已修 | 先 `ensure(drawCount)`；抽不满 2 张时 `putBack` 并返回 false；回归 `flow/flow.test.ts` ›「牌库只剩 1 张时赌命失败不吞牌」 |
 | KB-21 | 英雄阵亡时召唤物防御区直接清空，非护盾牌不入墓 | ✅ 已修 | `damage.ts kill()` 把召唤物防御区非护盾牌 push 进墓地；回归 `rules.test.ts` ›「英雄阵亡时召唤物防御区非护盾牌入墓」 |
 | KB-22 | 联赛劣势补给只抽 `diff` 张却给每名英雄复制一份，同一张牌变多 | ✅ 已修 | 按 `diff × 存活人数` 抽牌并逐人分配；回归 `modes/league.test.ts` ›「劣势补给按人头抽牌，不复制同一张牌」 |
+| KB-23 | 小组对手角色数组 `_groupOpponentChars` 用 `groupMatches` 下标查，赛程顺序一改就错位 | ✅ 已修 | 新增 `getPlayerMatchOrdinal`，按「玩家第 N 场」取；回归 `worldCup.test.ts` ›「不依赖 groupMatches 下标…」 |
+| KB-24 | 世界杯存档写圣遗物 ID 时按 `characterId` 找人，双方同角色会取到同一人 | ✅ 已修 | `WorldCupShell` 改用 `playerUid/opponentUid`；UI 层无组件测试，已 typecheck/build + 同角色命名用例覆盖身份口径 |
 
 ## v3.5 修复与新增（2026-10）
 
