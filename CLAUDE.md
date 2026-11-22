@@ -8,7 +8,7 @@
 **线上地址：** `https://dead13game.github.io/dead13`（GitHub Pages，push `main` 触发 `deploy.yml`）
 
 > **这份文件给谁看：** PM（lead）与实现 agent。
-> 游戏设计只给用户与 PM 看；实现 agent 不读设计文档，只读任务单。
+> 设计/实现文档（GDD、IMPL）只给用户与 PM 看；实现 agent 不读设计文档，只读任务单。
 > 文档与代码冲突时**以代码为准**，并顺手修文档。
 
 ---
@@ -20,7 +20,7 @@
 | 角色 | 由谁担任 | 职责 | 不做 |
 | --- | --- | --- | --- |
 | 用户 | 人 | 产品决策、方案审批、手动 push | — |
-| PM / lead | 当前主 session | 澄清需求、维护设计文档、拆任务单、分派 agent、合并 diff、验收、本地 commit | 不把整库读进上下文；不跳过测试 |
+| PM / lead | 当前主 session | 澄清需求、**与用户共同定技术方案**、维护设计文档、拆任务单、分派 agent、合并 diff、验收、本地 commit | 不把整库读进上下文；不跳过测试 |
 | 调研 agent | subagent（只读） | 定位文件、核对事实、出报告 | 不改文件 |
 | 实现 agent | subagent | 按任务单改码 + 自测 | 不越界改文件、不 commit |
 | 审查 agent | subagent（只读） | 对照规范与代码挑错 | 不直接改，只回报 |
@@ -29,29 +29,33 @@
 
 ### 1.2 任务分级
 
-| 级别 | 判定 | 流程 |
-| --- | --- | --- |
-| S | 单点、1–3 文件、<30 分钟 | PM 直接做 → 自检 → 汇报 |
-| M | 跨文件或跨层，半天内 | 3 行方案 → 用户点头 → 任务单 → 实现 → 审查 → 验收 |
-| L | 新模式/新系统/改核心规则/动数值基线 | 更新设计文档 → 完整方案审批 → 拆阶段任务单 → 每阶段验收 |
+| 级别 | 判定（满足任一） | 技术方案 | 文档 |
+| --- | --- | --- | --- |
+| S | 单文件/纯展示，不改行为契约 | PM 直接做 | 无 |
+| M（轻） | 复用现有系统、跨 2+ 文件，但不碰接口/字段/共享规则 | PM 写 3 行技术简报，用户点头 | 无 |
+| M（重） | M，且碰新 `player.char` 字段 / 新 pending / 新命令 / 共享规则 / 存档 / 回放基线 | **按 L 走完整技术方案** | 更新 IMPL |
+| L | 新角色/新系统/新模式，或改共享公式、schema、回放基线 | **用户 + PM 完整技术方案 + 审批** | 更新 GDD + IMPL |
 
-不确定算 S 还是 M 时，按 M 走。
+判定口径是**风险**，不是代码行数。不确定算哪级时，往上一级走。
+L 与 M（重）的区别：L 会改「设计事实」（GDD 要动），M（重）只改「实现契约」（IMPL 要动）。
 
-### 1.3 标准流程（7 步）
+### 1.3 标准流程（8 步）
 
-1. **澄清**：信息不足先追问（见 §六），不猜。
-2. **方案**：M/L 必出方案，**先审批再动手**；方案写「改什么 / 不改什么 / 怎么验」。
-3. **设计同步**：L 先在设计文档登记；GDD 建成前，规则变化写进 `docs/archive/INDEX.md` 的「反转记录」，bug 修复写进 KNOWN_BUGS。
-4. **任务单**：自包含，agent 不需要读别的文档就能干活。
-5. **分派**：按 §1.5 文件域并行；需要先摸清影响面时，先派只读调研 agent。
-6. **验收**：PM 自己跑全量 `npm run test` + `npm run typecheck`，逐行看 diff，不把 agent 的「测试通过」当验收。
-7. **汇报 + commit**：本地 commit 允许；**push 禁止**，完成后提醒用户手动 push。
+1. **澄清**：信息不足先追问（见 §五），不猜。
+2. **产品方案**：M/L 必出，**先审批再动手**；写「改什么 / 不改什么 / 怎么验」。
+3. **技术方案（用户 + PM）**：M（重）/ L 必做，按 §1.8 模板；确定数据模型、接入点、结算位置、交互链路、测试与兼容性。**agent 不参与这一步。**
+4. **设计同步**：L 更新 `docs/GDD.md`；实现契约变化写进 `docs/IMPL.md`；bug 修复写进 KNOWN_BUGS。GDD/IMPL 建成前，规则变化暂记 `docs/archive/INDEX.md` 的「反转记录」。
+5. **任务单**：自包含，附技术方案结论，agent 不需要读别的文档就能干活。
+6. **分派**：按 §1.5 文件域并行；需要先摸清影响面时，先派只读调研 agent。
+7. **验收**：PM 自己跑全量 `npm run test` + `npm run typecheck`，逐行看 diff，不把 agent 的「测试通过」当验收。
+8. **汇报 + 回填 + commit**：PM 回填 IMPL 后本地 commit；**push 禁止**，完成后提醒用户手动 push。
 
 ### 1.4 任务单模板（分派给 agent 必填）
 
 ```text
 【目标】一句话，可验收
 【背景】只给必要上下文；规则原文可摘录，不要让 agent 读全库
+【技术方案】只放结论（数据/接入/结算/交互），完整推演见 IMPL 或方案记录
 【允许改】文件/目录清单（精确到路径）
 【禁止改】边界：guard/、规则数值、存档 schema、其他域的文件
 【验收】期望行为 + 必须新增/变绿的测试（文件 + 用例名）
@@ -89,9 +93,32 @@
 ### 1.7 上下文纪律
 
 - agent 不读全库；**先调研、后实现**。影响面不清楚就派只读调研 agent。
-- 设计文档（GDD）只给 PM/用户；给 agent 的东西是任务单，必要时摘录规则原文。
+- `docs/GDD.md`（设计事实）与 `docs/IMPL.md`（技术实现地图）**只给用户与 PM**；给 agent 的是任务单，必要时摘录规则或方案结论。
 - 遇到不确定：**停下提问**，不要赌一个假设去改。
 - 改完接口/字段，同步 §十一「接口契约」或对应 docs。
+
+### 1.8 技术方案模板（用户 + PM 共同填，M 重 / L 必填）
+
+```text
+【目标】玩家可感知的行为变化（一句话）
+【数据】新增/修改的 state 字段：player.char / resources / effects / relations / 新数组
+【接入】canUse / canUseNow / use / onAnswer / hooks 的哪个钩子；在哪个 phase、谁的回合触发
+【结算】落在伤害链哪一步（加法 / 圣遗物 / 角色倍率 / 陷阱 / 围攻 / 联盟 / 防御）；取整方式
+【交互】pending.type / purpose / options；命令；UI 怎么问、AI 怎么答、取消怎么处理
+【兼容】存档 schema、差分回放基线、模式差异、view 渲染字段、旧档怎么办
+【测试】单测 / 流程测试 / 模式测试 / 回放；红→绿用例名
+【文档】GDD 哪一节、IMPL 哪一节要更新
+```
+
+技术方案的产物是**结论**，不是代码。写完后由 PM 摘成任务单派给 agent；agent 无权改方案里的规则决策，遇到方案漏洞要停下来回报。
+
+### 1.9 实现地图（`docs/IMPL.md`，用户 + PM 专用）
+
+- 作用：把「角色/系统实际怎么实现」外置成文档，解决三件事——用户看懂实现、PM 上下文丢失后快速恢复、改 bug 时能定位影响面。
+- 每条至少写：文件、状态字段、接入点、结算位置、交互链路、测试、坑。
+- **由 PM 在任务完成后回填**（不是 agent 写），只记录实际实现，不写设计意图。
+- 排障顺序：先读 IMPL 对应小节 → 再看 `KNOWN_BUGS` 关键陷阱 → 最后才读代码。
+- 与 GDD 的分工：GDD 写「玩家应体验到什么」，IMPL 写「代码怎么做到」；两者用同一小节编号互链。
 
 ---
 
@@ -132,7 +159,7 @@ PR 以及 gh CLI 会导致用户 GitHub 账户封禁，禁止使用。
 2. **单向数据流：** `state`(Vue reactive) → `buildView(state)` 只读视图 → `usePixiSync` / 组件 → 渲染。**UI 不直接写 state**，所有动作走 `dispatch(state, command)`。控制器只在建房/重置/读档时写 state。
 3. **`pending` 是唯一的「等待玩家作答」载体。** 新建待决必须走 `setPending`；`state.step` 只是 `pending` 的派生字符串，仅供 UI 模板兼容。现有 7 处直接写 `PICK_ACTION`（setup/turn/brawl/snapshot）是待收口债，不要新增。
 4. **PixiJS 对象用 `shallowRef`，不用 `ref()`。** Vue 深度响应式代理会破坏纹理引用。GSAP 动画用 `sprite.scale.x` 不是 `scaleX`。
-5. **伤害计算链：** 基础值 → 加法加成（联赛/天气/月相/斗志/莉奈娅/联盟/背刺）→ 圣遗物倍率 → 陷阱判定 → 围攻减半 → 联盟平摊 → 防御牌吸收 → 扣血。顺序写在 `rules/modifiers.ts` 的 priority 常量里，**顺序即规则**。
+5. **伤害计算链：** 基础值 → 加法加成（联赛/天气/月相/斗志/莉奈娅/联盟/背刺）→ 圣遗物倍率 → 角色倍率（如薇斯纳连击 priority 85）→ 陷阱判定 → 围攻减半 → 联盟平摊 → 防御牌吸收 → 扣血。顺序写在 `rules/modifiers.ts` 的 priority 常量里，**顺序即规则**。
    - 联盟平摊：`reduced = value - 2`；`盟友 = floor(reduced / 3)`；**目标拿余数**。
 6. **角色数据用 `getCharData(player)` / `CHARACTERS` 查表。** 角色专属状态放 `player.char`（由插件 `stateSchema` 声明），通用状态放 `resources/effects/relations`。
    - **新增角色 = 新建角色模块 + 在 `characters/index.ts` import + 注册进 `CHARACTER_DEFS`**，不是「只改角色表」。
@@ -169,8 +196,9 @@ PR 以及 gh CLI 会导致用户 GitHub 账户封禁，禁止使用。
 4. 新增数据 → 放对应模块的 `*Constants.ts`（`src/data/` 只有 `epic.ts` 展示文本，**不是**数据目录）。
 5. 改完跑 `npm run test`（含结构护栏 `src/game/guard/`：分层依赖 + 目标解析单一入口）。
 6. 改类型 → `npm run typecheck`；改构建配置/静态资源 → `npm run build`。
-7. 改规则/接口 → 同步 `docs/archive/INDEX.md` 的「反转记录」、`docs/classic-refactor-plan.md`，或 §十一 契约表。
-8. **任务结束必须报告**：读 N 文件 / N 行、补读 N 次、测试 N 次（红→绿）、返工 N 次。
+7. 改规则/接口 → 同步 `docs/GDD.md` / `docs/IMPL.md`（建成后）、`docs/archive/INDEX.md` 的「反转记录」、`docs/classic-refactor-plan.md`，或 §十一 契约表。
+8. **L / M（重）任务完成后，PM 必须回填 `docs/IMPL.md` 对应小节**（文件、状态、接入点、结算、测试、坑）。
+9. **任务结束必须报告**：读 N 文件 / N 行、补读 N 次、测试 N 次（红→绿）、返工 N 次。
 
 ---
 
@@ -277,6 +305,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 | 文档 | 内容 |
 | --- | --- |
 | `docs/GDD.md` | 游戏设计总纲（**待建**；用户与 PM 专用） |
+| `docs/IMPL.md` | 技术实现地图（**待建**；用户与 PM 专用）：角色/系统的文件、状态、接入点、结算、测试、坑 |
 | [docs/classic-refactor-plan.md](docs/classic-refactor-plan.md) | 内核速查：分层/状态模型/加成顺序/加角色步骤/常见坑 + §13 文件地图 · §14 PIXI 桥接 · §15 渲染字段 · §16 日志事件表 |
 | [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) | 修复记录 + 回归测试索引 + 关键陷阱 + 结构债 |
 | [docs/archive/INDEX.md](docs/archive/INDEX.md) | 原始需求归档索引：状态、反转记录、悬案；**写到旧规则前先看这里** |
@@ -287,7 +316,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 | [docs/archive/simuniverse/](docs/archive/simuniverse/) | 模拟宇宙（**已下线**，仅重做参考） |
 
 **文档分层规则：**
-- 设计意图 → `docs/GDD.md`（待建）；在建立前临时记录在 `docs/archive/INDEX.md` 的「反转记录」。
+- 设计意图 → `docs/GDD.md`（待建）；实现契约 → `docs/IMPL.md`（待建）。建成前临时记录在 `docs/archive/INDEX.md` 的「反转记录」。
 - 工程事实 → `classic-refactor-plan.md`、`KNOWN_BUGS.md`、代码注释。
 - 历史需求 → `docs/archive/requirements/`（原文不改，状态见 INDEX）。
 
