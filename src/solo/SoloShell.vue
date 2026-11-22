@@ -439,7 +439,7 @@
             v-for="id in shopList"
             :key="id"
             class="shop-card"
-            @click="buyCard(id)"
+            @click="shopSelected = id"
           >
             <span class="card-name">{{ cardName(id) }}</span>
             <span class="card-cost">⚡{{ cardCostLabel(id) }}</span>
@@ -456,6 +456,39 @@
         ➡️ 前往下一节点（{{ nextNodeLabel }}）
       </button>
     </section>
+
+    <!-- 商店卡牌详情 / 确认购买 -->
+    <div v-if="shopSelected" class="played-detail" @click="shopSelected = null">
+      <div class="played-detail__card" @click.stop>
+        <h3 class="detail-title">{{ cardName(shopSelected) }}</h3>
+        <p class="detail-meta">
+          ⚡{{ cardCostLabel(shopSelected) }} · {{ rarityLabel(shopSelected) }}
+          <template v-if="ownedCount(shopSelected) > 0">
+            · 已拥有 ×{{ ownedCount(shopSelected) }}
+          </template>
+        </p>
+        <p class="detail-desc">{{ cardDesc(shopSelected) }}</p>
+        <p class="detail-price">
+          价格 <b>{{ shopBuyPrice(shopSelected) }} 💰</b>
+          <span class="detail-gold">（你有 {{ player.gold }} 💰）</span>
+        </p>
+        <p v-if="player.gold < shopBuyPrice(shopSelected)" class="detail-warn">
+          金币不足
+        </p>
+        <div class="detail-actions">
+          <button
+            class="solo-btn solo-btn--primary"
+            :disabled="player.gold < shopBuyPrice(shopSelected)"
+            @click="confirmBuy"
+          >
+            确认购买
+          </button>
+          <button class="solo-btn solo-btn--ghost" @click="shopSelected = null">
+            取消
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- 删卡选择弹层 -->
     <div v-if="removePicker" class="played-detail" @click="removePicker = false">
@@ -878,6 +911,23 @@ function optRate(opt: SoloEventOption): string {
 // 商店
 const shopList = computed<string[]>(() => shopCatalog(soloState));
 const shopMsg = ref<string>("");
+/** 商店里点开的卡（先看详情，再确认购买） */
+const shopSelected = ref<string | null>(null);
+function ownedCount(id: string): number {
+  return soloState.player.deck[id] || 0;
+}
+function rarityLabel(id: string): string {
+  const rarity = cardRarity(id);
+  if (rarity === "legend") return "传说";
+  if (rarity === "rare") return "稀有";
+  return "普通";
+}
+function confirmBuy(): void {
+  const id = shopSelected.value;
+  if (!id) return;
+  buyCard(id);
+  shopSelected.value = null;
+}
 function buyCard(id: string): void {
   const r = solo.doShopBuy(id);
   shopMsg.value = r.ok ? `买了 ${cardName(id)}` : r.reason || "";

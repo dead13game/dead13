@@ -319,6 +319,10 @@
 .detail--enemy { color: #ffd93d; }
 .detail-desc { color: #ccc; font-size: 14px; line-height: 1.6; margin: 8px 0; }
 .detail-meta { color: #888; font-size: 13px; margin-bottom: 10px; }
+.detail-price { color: #ffd93d; font-size: 14px; margin: 6px 0; }
+.detail-gold { color: #888; font-size: 13px; }
+.detail-warn { color: #ff7a7a; font-size: 13px; margin: 4px 0; }
+.detail-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .remove-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 
 .poker-pick { text-align: center; margin: 10px 0; }
