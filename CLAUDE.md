@@ -44,7 +44,7 @@ L 与 M（重）的区别：L 会改「设计事实」（GDD 要动），M（重
 1. **澄清**：信息不足先追问（见 §五），不猜。
 2. **产品方案**：M/L 必出，**先审批再动手**；写「改什么 / 不改什么 / 怎么验」。
 3. **技术方案（用户 + PM）**：M（重）/ L 必做，按 §1.8 模板；确定数据模型、接入点、结算位置、交互链路、测试与兼容性。**agent 不参与这一步。**
-4. **设计同步**：L 更新 `docs/GDD.md`；实现契约变化写进 `docs/IMPL.md`；bug 修复写进 KNOWN_BUGS。GDD/IMPL 建成前，规则变化暂记 `docs/archive/INDEX.md` 的「反转记录」。
+4. **设计同步**：L 更新 `docs/GDD.md`；实现契约变化写进 `docs/IMPL.md`；bug 修复写进 KNOWN_BUGS。IMPL 建成前，实现约定暂记 `docs/archive/INDEX.md` 的「反转记录」。
 5. **任务单**：自包含，附技术方案结论，agent 不需要读别的文档就能干活。
 6. **分派**：按 §1.5 文件域并行；需要先摸清影响面时，先派只读调研 agent。
 7. **验收**：PM 自己跑全量 `npm run test` + `npm run typecheck`，逐行看 diff，不把 agent 的「测试通过」当验收。
@@ -322,7 +322,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 
 | 文档 | 内容 |
 | --- | --- |
-| `docs/GDD.md` | 游戏设计总纲（**待建**；用户与 PM 专用） |
+| [docs/GDD.md](docs/GDD.md) | 游戏设计总纲（用户与 PM 专用）：定位/通用规则/伤害链/六模式/15 角色/机制/路线图/12 条决策记录 |
 | `docs/IMPL.md` | 技术实现地图（**待建**；用户与 PM 专用）：角色/系统的文件、状态、接入点、结算、测试、坑 |
 | [docs/classic-refactor-plan.md](docs/classic-refactor-plan.md) | 内核速查：分层/状态模型/加成顺序/加角色步骤/常见坑 + §13 文件地图 · §14 PIXI 桥接 · §15 渲染字段 · §16 日志事件表 |
 | [docs/KNOWN_BUGS.md](docs/KNOWN_BUGS.md) | 修复记录 + 回归测试索引 + 关键陷阱 + 结构债 |
@@ -334,7 +334,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 | [docs/archive/simuniverse/](docs/archive/simuniverse/) | 模拟宇宙（**已下线**，仅重做参考） |
 
 **文档分层规则：**
-- 设计意图 → `docs/GDD.md`（待建）；实现契约 → `docs/IMPL.md`（待建）。建成前临时记录在 `docs/archive/INDEX.md` 的「反转记录」。
+- 设计意图 → [docs/GDD.md](docs/GDD.md)；实现契约 → `docs/IMPL.md`（待建）。IMPL 建成前，实现约定暂记 `docs/archive/INDEX.md` 的「反转记录」。
 - 工程事实 → `classic-refactor-plan.md`、`KNOWN_BUGS.md`、代码注释。
 - 历史需求 → `docs/archive/requirements/`（原文不改，状态见 INDEX）。
 
