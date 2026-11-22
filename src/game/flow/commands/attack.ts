@@ -12,6 +12,7 @@ import { attackTargets as kernelAttackTargets, isFriendly, unitByUid } from "../
 import { attackModifiersOf, damageDealtHooks } from "../../characters/index.js";
 import { currentPlayer, isIdle } from "./query.js";
 import { ally } from "./ally.js";
+import { pendingReleaseCards } from "./misc.js";
 import { askPending, pendingCards, pendingNumber } from "./pending-data.js";
 import type { Ctx, ModeRules, Player } from "../../types.js";
 
@@ -307,6 +308,8 @@ export function attackTarget(ctx: Ctx, targetUid: number): boolean {
 
 export function resetAttackPending(ctx: Ctx): void {
   const state = ctx.state;
+  // 攻击牌已经抽出来了：拦截（盟友/队友）或取消时必须回牌库，否则平空消失
+  ctx.deck.putBack(pendingReleaseCards(state));
   state.pendingAttackCard = null;
   state.pendingVentiCards = null;
   ctx.clearPending();

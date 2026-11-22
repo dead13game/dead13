@@ -121,6 +121,11 @@ const FIXTURE = path.join(HERE, "fixtures", "classic-v1.json.gz");
 // （10 条自动 classic + 6 条 script-*）按新规则以 startRound=5 重录 initial /
 // 每步 snap·logs·sounds / final（命令序列、args 与 rng 游标保持旧基线；
 // 其余 14 条用例逐位一致）。
+// 2026-11（牌张守恒修复）：ensure(n) 改为「牌库剩余+墓地」合并洗牌、攻击待决
+// cancel/拦截时抽出的牌回牌库后，2 条用例（classic-4p-easy-nw-s2 第 48 步、
+// classic-6p-easy-nw-s15 第 62 步，均为攻击被拦截 → 牌回牌库重新洗牌）按新行为
+// 重录 initial / 每步 snap·logs·sounds / final（命令序列、args、rng 数组与
+// rngBefore/rngAfter 保持旧基线；其余 28 条用例逐位一致）。
 // 其余用例仍是旧适配器录制的原始快照。
 
 // 不变量:基线文件由 tests/record 脚本产出,结构见上方 Fixture 声明

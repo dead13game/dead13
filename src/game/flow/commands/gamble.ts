@@ -14,18 +14,22 @@ export function gamble(ctx: Ctx): boolean {
   const player = currentPlayer(ctx);
   resetAttackStreak(player);
 
-  ctx.deck.ensure(1);
-
   let drawCount = 2;
   if (player.characterId === 7 && player.char.moonPhase === 2) drawCount = 3;
   if (state.currentWeather === "wind") drawCount += 1;
 
+  // 先按实际抽牌数补牌（ensure 会把牌库剩余+墓地一起洗回，不丢牌）；
+  // 补完仍不足时由下面按实际抽到的张数处理，不造牌。
+  ctx.deck.ensure(drawCount);
+
   const drawn = ctx.deck.draw(drawCount).map((c) => ({ ...c, faceUp: true }));
   if (drawn.length < 2) {
-    // 抽不满 2 张就无法设陷阱/诱饵;记录后放弃本次行动(不崩)
+    // 抽不满 2 张就无法设陷阱/诱饵：把已抽的牌放回牌库，本次行动不消耗
+    ctx.deck.putBack(drawn);
     ctx.devError(CAT.ANOMALY, "牌库耗尽,无法执行赌命", {
       deck: state.deck.length,
       grave: state.grave.length,
+      drawn: drawn.length,
     });
     return false;
   }

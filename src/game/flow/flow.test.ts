@@ -105,6 +105,77 @@ describe("KB-10 读档后存档点保留", () => {
   });
 });
 
+describe("牌张守恒 — 未结算的抽牌回牌库", () => {
+  /** 牌库 + 墓地 + 各单位防御区非盾牌 + 陷阱/诱饵 + pending 悬空牌的合计 */
+  function countCards(state: GameState): number {
+    let total = state.deck.length + state.grave.length;
+    for (const u of [
+      ...state.players,
+      ...(state.towers ?? []),
+      ...(state.summons ?? []),
+    ]) {
+      total += u.defensePile.filter((c) => !c.isShield).length;
+      if (u.trap) total += 1;
+      if (u.bait) total += 1;
+    }
+    // 温迪的 pendingAttackCard 是 pendingVentiCards[0] 的展示副本，不能两边都算
+    if (state.pendingVentiCards?.length) total += state.pendingVentiCards.length;
+    else if (state.pendingAttackCard) total += 1;
+    if (state.scryCards?.length) total += state.scryCards.length;
+    if (state.pendingGamble?.drawnCards?.length) {
+      total += state.pendingGamble.drawnCards.length;
+    }
+    return total;
+  }
+
+  it("攻击待决 cancel 后牌张总数不变", () => {
+    const state = session([1, 2, 3, 4]);
+    const initial = countCards(state);
+    expect(initial).toBe(104);
+
+    expect(dispatch(state, { type: "attack" })).toBe(true);
+    expect(state.pendingAttackCard).not.toBeNull();
+    expect(countCards(state)).toBe(initial);
+
+    expect(dispatch(state, { type: "cancel" })).toBe(true);
+    expect(countCards(state)).toBe(initial);
+    expect(state.deck).toHaveLength(initial);
+    expect(state.pendingAttackCard).toBeNull();
+    expect(state.pending).toBeNull();
+    expect(state.step).toBe("pickAction");
+  });
+
+  it("温迪双卡待决 cancel 后不会凭空多牌", () => {
+    const state = session([1, 1, 1, 1], { startRound: 10 });
+    const initial = countCards(state);
+
+    expect(dispatch(state, { type: "skill" })).toBe(true);
+    expect(state.pendingVentiCards).toHaveLength(2);
+    expect(countCards(state)).toBe(initial);
+
+    expect(dispatch(state, { type: "cancel" })).toBe(true);
+    expect(countCards(state)).toBe(initial);
+    expect(state.deck).toHaveLength(initial);
+    expect(state.pendingVentiCards).toBeNull();
+  });
+
+  it("牌库只剩 1 张时赌命失败不吞牌", () => {
+    const state = session([1, 2, 3, 4]);
+    const last = state.deck[state.deck.length - 1];
+    state.deck = [last];
+    state.grave = [];
+
+    expect(dispatch(state, { type: "gamble" })).toBe(false);
+
+    expect(state.deck).toHaveLength(1);
+    expect(state.deck[0].id).toBe(last.id);
+    expect(state.grave).toHaveLength(0);
+    expect(state.pending).toBeNull();
+    expect(state.pendingGamble).toBeNull();
+    expect(state.step).toBe("pickAction");
+  });
+});
+
 describe("KB-3 技能门槛:UI 口径与引擎口径分离", () => {
   it("温迪第 5 回合:按钮置灰,但引擎仍会给出拒绝日志", () => {
     const state = session([1, 11, 11, 11], { startRound: 5 });

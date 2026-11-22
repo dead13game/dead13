@@ -44,6 +44,53 @@ describe("flow/context", () => {
     expect(state.messageLog).toContain("牌库重构");
   });
 
+  it("ensure(n) 在牌库剩 1..n-1 且墓非空时合并牌库+墓地，不丢牌", () => {
+    const state = makeState();
+    const ctx = createContext(state, { rng: createSeededRng(8) });
+    const remaining = createDeck().slice(0, 2); // 牌库剩 2 张（< n=5）
+    const grave = createDeck().slice(10, 20); // 墓地 10 张
+    state.deck = remaining;
+    state.grave = grave;
+    const total = remaining.length + grave.length;
+
+    ctx.deck.ensure(5);
+
+    // 旧实现只把墓地洗回牌库，牌库剩下的 2 张平空消失
+    expect(state.deck).toHaveLength(total);
+    expect(state.grave).toHaveLength(0);
+    const ids = new Set(state.deck.map((c) => c.id));
+    for (const c of remaining) expect(ids.has(c.id)).toBe(true);
+    for (const c of grave) expect(ids.has(c.id)).toBe(true);
+  });
+
+  it("ensure(n) 合并后仍不足 n 时不造牌，交给调用方处理", () => {
+    const state = makeState();
+    const ctx = createContext(state, { rng: createSeededRng(9) });
+    state.deck = createDeck().slice(0, 1);
+    state.grave = createDeck().slice(10, 12);
+
+    ctx.deck.ensure(5);
+
+    expect(state.deck).toHaveLength(3);
+    expect(state.grave).toHaveLength(0);
+    expect(state.messageLog).toContain("牌库重构");
+  });
+
+  it("deck.putBack 把牌放回牌库并洗牌，空数组不变", () => {
+    const state = makeState();
+    const ctx = createContext(state, { rng: createSeededRng(10) });
+    const drawn = ctx.deck.draw(3);
+    expect(state.deck).toHaveLength(49);
+
+    ctx.deck.putBack([]);
+    expect(state.deck).toHaveLength(49);
+
+    ctx.deck.putBack(drawn);
+    expect(state.deck).toHaveLength(52);
+    const ids = new Set(state.deck.map((c) => c.id));
+    for (const c of drawn) expect(ids.has(c.id)).toBe(true);
+  });
+
   it("牌库充足时 ensure 不动墓地", () => {
     const state = makeState();
     const ctx = createContext(state, { rng: createSeededRng(3) });

@@ -59,7 +59,7 @@
 - `pending` 是唯一的「等待作答」载体：`{ type, purpose, asker, options, data }`（`flow/pending.ts:30`）。
 - `state.step` 只是 `pending` 的**派生字符串**，为 UI 模板与动画 watcher 保留：`stepOf()`（`pending.ts:53`）把 type/purpose 映射成旧 step。
 - 唯一合法写 `state.step` 的地方是 `setPending`（`pending.ts:80-84`）与 `clearPending`（:86-89）。
-- **7 处绕过它直写 `PICK_ACTION`**：`setup.ts:108`、`setup.ts:173`、`turn.ts:69`、`turn.ts:86`、`turn.ts:128`、`modes/brawl.ts:302`、`persistence/snapshot.ts:90`（详见 §10.2）。
+- `state.step` 只由 `setPending`（`pending.ts:80-84`）与 `clearPending`（:86-89）写；2026-11 已把原 7 处直写收口（`setup/turn/brawl/snapshot`）。
 - 取消 = `dispatch({type:"cancel"})` → `misc.ts:20`：清 4 个兼容字段 + `clearPending` + 重置薇斯纳连击。
 
 ### 2.3 `ctx` 提供的接口
@@ -383,7 +383,7 @@
 | --- | --- |
 | 围攻 | `attack.ts:316 countBesiege`：`rules.besiege` 为真、目标 `kind` 是 hero/tower 时 `relations.attackedThisRound++`，`>=2` 返回 true → `POST_TRAP_MODIFIERS` 减半 |
 | 清零 | **必须每回合清**：联赛 `modes/league.ts:150-152`、团战 `modes/brawl.ts:379-384`（英雄 + 塔）；漏掉会导致整场被判围攻（KB-1 关联坑） |
-| 劣势补偿（联赛） | `modes/league.ts:154-173`：`computeDefenseReinforcement`（:54）算人数差 → 劣势方**每名存活者**发 `diff` 张暗牌 |
+| 劣势补偿（联赛） | `modes/league.ts:154-173`：算人数差 → 按 `diff × 存活人数` 抽牌并逐人分配（KB-22，不再复制同一张牌） |
 | 劣势补偿（团战） | `brawl.ts:191-218 applyDisadvantageBonus`：每回合开始清零 → 按存活英雄人数差给劣势方 `effects.brawlBonus = diff*2`；攻击/防御管道各有一条 `brawl.disadvantage`（priority 5）读取。**不再发防御牌**，塔/无人机不吃（无人机 `kind:"drone"` 被排除） |
 | 重复实现 | `league.ts:587 computeDefenseReinforcement` 与 `modes/league.ts:54` 是**两份同逻辑**，改一处要同步另一处 |
 
@@ -406,7 +406,7 @@
 | --- | --- |
 | 进球 | `modes/match.ts:214 checkGameOver`：存活 ≤1 时按 **uid** 判进球归属（:232，KB-7），`elimGuard` 防重入 |
 | 每命重置 | `startNextLifeImpl`（`match.ts:461`）：`matchRound++` → 存天气 → `initGame(keepLog:true, forcePeace:true)` → 还原天气 → 按 uid 恢复名字 → 重挂圣遗物 → `turn.resync=true` |
-| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:314） |
+| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:327） |
 | 换人（手动双步） | `executeOpponentSubstitution`（:288）；控制器 `handlePlayerSubstitution`（`useWorldCupController.ts:524`）→ `handleOpponentSubstitution`（:532）；UI 判定分支在 `WorldCupShell.vue:571-593` |
 | **T-7 双方独立计数** | `match.substitutionsLeft` 与 `match.opponentSubstitutionsLeft` 各自 `--`（:262/:296）、各自 `>0` 才能换（:248/:284）；初始各 3（`MATCH_CONFIG.maxSubstitutions`，`modes/constants.ts:22`）；进加时各 +1（`startExtraTime` :436-437），点球不再加 |
 | 加时 | `checkMatchEnd`（:370）：第 90 回合平分且非小组赛 → `startExtraTime`（:431）把 `maxRounds` 改 120 |
@@ -454,6 +454,7 @@
 | --- | --- |
 | schema | `SAVE_VERSION = 4`（`persistence/schema.ts:16`）；`STATE_FIELDS`（:19-45）是局面字段**唯一真相** |
 | 序列化 | `serializeGameState`（`save.ts:63`）：`{version, savedAt, mode:{id, ...serialize()}, state: pickState(state), ...extra}` |
+| 牌张守恒 | `deck.ensure(n)` 合并牌库+墓地洗回（KB-18）；`ctx.deck.putBack` 供 cancel/赌命回牌（KB-19/20）；召唤物死亡防牌入墓（KB-21）；联赛补给按人头抽（KB-22）。守恒测试 `flow/deck-conservation.test.ts` |
 | Infinity | `encodeValue`/`decodeValue`（`schema.ts:104-124`）：`Infinity/-Infinity/NaN` 编码成字符串（6/7 号角色 `maxUses: Infinity`），读回还原 |
 | 深拷贝 | `clonePlain`（`schema.ts:90`）——不能用 `structuredClone`，Vue reactive Proxy 会抛 |
 | Player 补默认 | `normalizePlayer`（`schema.ts:173`）：分区分层 merge，`char` 走**白名单** `normalizeCharState`（:151，6 个槽） |
@@ -545,25 +546,26 @@
 
 ## 9. 测试地图
 
-**结论：全量基线 28 文件 / 314 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
+**结论：全量基线 29 文件 / 327 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
 
 | 改哪块 | 先跑 | 条数 |
 | --- | --- | --- |
-| 伤害链 / 加成顺序 | `rules/rules.test.ts` + `testing/next-replay.test.ts` | 23 + 30 |
-| pending / step / 取消 | `flow/pending.test.ts` + `flow/flow.test.ts` + `flow/context.test.ts` | 6 + 7 + 7 |
+| 伤害链 / 加成顺序 | `rules/rules.test.ts` + `testing/next-replay.test.ts` | 24 + 30 |
+| pending / step / 取消 | `flow/pending.test.ts` + `flow/flow.test.ts` + `flow/context.test.ts` | 6 + 10 + 10 |
+| 牌张守恒 | `flow/deck-conservation.test.ts` + `flow/flow.test.ts` + `flow/context.test.ts` | 1 + 10 + 10 |
 | 和平期 / 攻击门槛 | `flow/attack-gate.test.ts` + `ai/ai.test.ts` + `modes/league.test.ts` + 回放 | 3 + 2 + 15 + 30 |
 | 普攻/防御/赌命/结盟命令 | `flow/flow.test.ts`、`v35-flow.test.ts`、`api.test.ts` | 7 + 11 + 6 |
 | 某个角色 | 该角色测试（下表）；没有就补 | 见 §4 表 |
 | 团战 | `modes/brawl.test.ts` + `composables/useBrawlController.test.ts` | 15 + 5 |
-| 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 15+14+6+3 |
-| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+7+6 |
+| 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 16+14+6+3 |
+| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+10+7 |
 | 存档 | `persistence/save.test.ts` + `core/core.test.ts`（JSON 往返） | 8 + 13 |
 | 单机 | `solo/logic/solo.test.ts` | 27 |
 | 骰子 | `diceWar.test.ts` | 34 |
 | 分层 / 目标解析护栏 | `guard/layers.test.ts`、`guard/target-resolution.test.ts` | 4 + 4 |
 | 版本号 | `version.test.ts` | 1 |
 
-> 全量基线 28 文件 / 314 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
+> 全量基线 29 文件 / 327 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
 
 ---
 
@@ -588,7 +590,7 @@
 
 | 项 | 数量 / 位置 | 说明 |
 | --- | --- | --- |
-| `state.step` 直写 | **7 处**：`setup.ts:108`、`setup.ts:173`、`turn.ts:69`、`turn.ts:86`、`turn.ts:128`、`modes/brawl.ts:302`、`persistence/snapshot.ts:90` | 只有 `pending.ts:80,88` 是合法入口 |
+| `state.step` 直写 | **0 处**（2026-11 已收口；原 7 处改为 `clearPending`） | 只有 `pending.ts:80,88` 是合法入口 |
 | `state.*` 直写（modes + characters） | **约 27 处**：`modes/` 18 + `characters/` 8（口径不同会差 1；`state.pending = null` 等形态容易漏计） | 禁止新增 |
 | 死文件（已删） | `src/game/modes/leagueConstants.ts`（228 行，2026-11 删除） | 与 `src/game/leagueConstants.ts` 重复且全库无 import；保留这条记录防止有人重写 |
 | 重复常量 | `modes/constants.ts`（102 行）vs `worldCupConstants.ts`（171 行） | `GROUP_NAMES/KNOCKOUT_ROUNDS/KNOCKOUT_NAMES/MATCH_CONFIG/POINTS/AI_TEAM_NAMES/TEAM_EMOJIS` 两边都有且值相同（只有类型标注不同）；`worldCupConstants` 另含 `KNOCKOUT_OPPONENT_POOLS`。`match.ts` 与控制器用前者，UI 用后者 |
@@ -611,6 +613,7 @@
 | **T-6** 可见版本号 3.6.0 | `package.json`、`src/version.ts`、`App.vue` | `APP_VERSION`（`version.ts:6`）；主菜单页脚 `App.vue:88` | `src/version.test.ts` 1 条（两处必须一致） |
 | **T-7** 世界杯换人：每队常规 3 次、进加时 +1、**双方独立计数**、小组赛开放 | `modes/match.ts`、`composables/useWorldCupController.ts`、`components/WorldCupShell.vue`、`persistence/schema.ts`（match 段随存档） | `MatchState.substitutionsLeft` / `opponentSubstitutionsLeft`（`match.ts:53-55`）；`canSubstitute`/`executeSubstitution`（:244/:256）与 `canOpponentSubstitute`/`executeOpponentSubstitution`（:280/:288）各自扣减；`startExtraTime`（:431-439）双加 1；不再按 `isGroupStage` 禁用 | `modes/match.test.ts` 4 条（初始 3 / 加时 4 / 双方独立 / 小组赛可换）+ `persistence/save.test.ts` 2 条 + `useWorldCupController.test.ts` 2 条 |
 | **T-8** 团战劣势补偿改为攻防加成 | `types.ts`、`core/player.ts`、`rules/modifiers.ts`、`modes/brawl.ts`、`characters/shalangbaizi.ts` | `PlayerEffects.brawlBonus`（`types.ts:96`）；`PRIORITY.DISADVANTAGE=5` + 攻击/防御两条 `brawl.disadvantage`（`modifiers.ts:14-24,101-110,226-233`）；`applyDisadvantageBonus`（`brawl.ts:191-218`）每回合重算；无人机 `kind:"drone"` 被排除（`shalangbaizi.ts:93-99`） | `modes/brawl.test.ts` 6 条（3v2 / 3v1 / 清零 / 攻击 / 防御 / 无人机）+ `save.test.ts` 旧档 `brawlBonus=0` |
+| **T-9** 世界杯小组同分不做加赛 | `game/worldCup.ts`、`useWorldCupController.ts` | `calculateGroupStandings` 排序：积分 → 玩家优先 → 净胜球 → 进球 → 种子序；`checkGroupAdvancement` 删除 `needTiebreaker` | `worldCup.test.ts` 3 条（玩家同分优先 / AI 同分排序 / 3 队同分） |
 
 配套遗留：`worldCup.ts:83,151` 的 `wcState.substitutionsLeft` 仍在写入（`useWorldCupController.ts:368,568`）并被 `WorldCupShell.vue:471` 当兜底读——**真正计数已迁到 `mode.match`**，改换人规则不要只看 `wcState`。
 
@@ -706,7 +709,7 @@
 3. `docs/KNOWN_BUGS.md`（全文）、`docs/classic-refactor-plan.md`（全文）。
 4. `docs/GDD.md`：§1 标题树、§3、§7.1、§11、§13.3 与文末核对说明。
 
-**哪些结论来自代码（可直接信）**：所有行号、常量表（§12.3）、伤害 11 步与 priority、陷阱三态、联盟公式、天气随机抽取方式、圣遗物与圣言门槛、15 角色 HP/speed/次数/`char` 字段/优先级、pending purpose 全表、六模式 `rules` 字段、存档字段与 Infinity 编码、7 处 `state.step` 直写、约 27 处 `state.*` 直写、死文件与重复常量、T-1/T-4/T-5/T-6/T-7/T-8 的落点文件与测试名。
+**哪些结论来自代码（可直接信）**：所有行号、常量表（§12.3）、伤害 11 步与 priority、陷阱三态、联盟公式、天气随机抽取方式、圣遗物与圣言门槛、15 角色 HP/speed/次数/`char` 字段/优先级、pending purpose 全表、六模式 `rules` 字段、存档字段与 Infinity 编码、`state.step` 已收口（0 处直写）、约 20 处 `state.*` 直写、死文件与重复常量、T-1~T-9 的落点文件与测试名。
 
 **哪些结论来自文档（需注意时效）**：§1 的工作流与更新规则（CLAUDE.md 约定）、§11 的裁决背景（GDD §11.4）、§10 的 GB-1/GB-2 数字（KNOWN_BUGS 记录，未逐条重数）。
 
@@ -718,7 +721,7 @@
 4. 团战 `filterPending` 里 `attack:investigate` 排除塔的分支不可达（§5「14 橘雪梨」的坑）——按代码推断，**未写复现测试验证**「调查在团战确实能选塔」。
 5. `modes/brawl.ts:145-147` 用 `Object.assign(p, { revivedThisRound: true })` 写布尔值，而 `types.ts:183` 声明成 `revivedThisRound?: boolean`、注释说「中心契约笔误」——我读到的 `types.ts` 是 boolean，与注释描述的「声明成 number」**不一致**，可能注释描述的是修好前的状态。
 6. 骰子 `TB-2`（4 处 `rollDiceN` 传 rng 工厂）仍在 `KNOWN_BUGS` 里标"未修"，本次未逐行核对这 4 处是否已替换。
-7. 测试基线：**28 文件 / 314 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
+7. 测试基线：**29 文件 / 327 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
 8. `src/game/gameLogger.ts` 只做了引用核对（`createGameLogger` 被 `api.ts:89`、`view.ts` 与单机使用），**未逐行阅读其 488 行实现**；§6.13 里关于 `devLog` 的断言只覆盖「注入点与空壳回退」。
 
 **未做**：未运行 `npm run test` / `typecheck` / `build`（任务要求不跑构建）；未修改任何其他文件（`git status` 只显示新增 `docs/IMPL.md`）；未执行任何会改仓库状态的 git 操作。

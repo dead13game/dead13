@@ -22,6 +22,11 @@
 | KB-15 | 世界杯双方同角色时，两队队名都变成对手名（概率约 18.5%） | ✅ 已修 | `labelPlayers` / `currentPlayerName` / `currentOpponentName` 改用稳定 `playerUid/opponentUid`；回归 `useWorldCupController.test.ts` ›「双方同角色时两队队名不互相覆盖（按 uid 命名）」 |
 | KB-16 | 世界杯旧档缺 `matchState.isGroupStage` 时被当成淘汰赛，小组赛 90 平会进加时到 120 | ✅ 已修 | 缺失时按 `wcState.phase === "group"` 判定；回归 `useWorldCupController.test.ts` ›「读档 matchState 缺 isGroupStage…」 |
 | KB-17 | 玩家队名与 AI 队重名时，小组出现两支同名队 | ✅ 已修 | `createWorldCupState` 的 opponent override 去重、剔除玩家名、不足补「对手N」；回归 `worldCup.test.ts` ›「玩家队名与 AI 队重名时小组不出现两支同名队」 |
+| KB-18 | `deck.ensure(n)` 在牌库剩 1..n-1、墓地非空时，用墓地整副替换牌库，牌库剩余牌消失 | ✅ 已修 | `ensure` 改为 `shuffle([...deck, ...grave])` 合并洗牌；回归 `flow/context.test.ts` ›「ensure(n) 在牌库剩 1..n-1 且墓非空时合并牌库+墓地，不丢牌」 |
+| KB-19 | cancel / resetAttackPending 清掉已抽出的攻击牌/温迪双卡/纳西妲看牌/赌命牌，牌不回库 | ✅ 已修 | `pendingReleaseCards` + `ctx.deck.putBack`（放回并洗牌）；回归 `flow/flow.test.ts` ›「攻击待决 cancel 后牌张总数不变」「温迪双卡待决 cancel 后不会凭空多牌」 |
+| KB-20 | 牌库只剩 1 张时赌命先抽后判，抽到的牌被吞 | ✅ 已修 | 先 `ensure(drawCount)`；抽不满 2 张时 `putBack` 并返回 false；回归 `flow/flow.test.ts` ›「牌库只剩 1 张时赌命失败不吞牌」 |
+| KB-21 | 英雄阵亡时召唤物防御区直接清空，非护盾牌不入墓 | ✅ 已修 | `damage.ts kill()` 把召唤物防御区非护盾牌 push 进墓地；回归 `rules.test.ts` ›「英雄阵亡时召唤物防御区非护盾牌入墓」 |
+| KB-22 | 联赛劣势补给只抽 `diff` 张却给每名英雄复制一份，同一张牌变多 | ✅ 已修 | 按 `diff × 存活人数` 抽牌并逐人分配；回归 `modes/league.test.ts` ›「劣势补给按人头抽牌，不复制同一张牌」 |
 
 ## v3.5 修复与新增（2026-10）
 
@@ -49,7 +54,7 @@
 | VB-20 | 世界杯击杀对手后卡死：界面停在比赛桌，进不了换人面板，也不能结算 | ✅ 已修 | `createMatchMode` 解构了 `onAfterCheck` 却从未挂到 adapter 上，`routeAfterCheck` 永不触发、`uiMode` 停在 `match`（TB-1）。工厂补挂 `onAfterCheck: onAfterCheck ?? undefined`；回归 `src/game/modes/match.test.ts` ›「modes/match — onAfterCheck(世界杯赛程路由,VB-20)」3 条 + `src/composables/useWorldCupController.test.ts` ›「小组赛击杀对手 → 进入换人界面」/「跳过换人 → 新一命继续比赛」2 条 |
 | VB-21 | 天气固定循环可被背板，用户要求所有模式改回随机顺序 | ✅ 已改 | `drawWeather` 每回合从天气池独立随机抽（可连续重复，不保证 6 回合各来一次）；「下一位」在上一回合就已掷好，预览即结果。天气池只作取值来源，不再 shift/push。回归 `src/game/rules/rules.test.ts` ›「rules/weather — 每回合完全随机」6 条；回放基线 `fixtures/classic-v1.json.gz` 的 9 条 weather 用例按新规则重录快照（21 条无天气用例逐位一致，已在校验脚本里断言） |
 
-### 2026-11 设计裁决落地（T-1 ~ T-8）
+### 2026-11 设计裁决落地（T-1 ~ T-9）
 
 | ID | 变更 | 回归测试 / 说明 |
 | --- | --- | --- |
@@ -61,6 +66,7 @@
 | T-6 | 产品版本号 **3.6.0**，主菜单页脚显示 | `src/version.test.ts`：`package.json` 与 `APP_VERSION` 必须一致 |
 | T-7 | 世界杯换人：**每队常规 3 次，进加时 +1**；双方独立计数；小组赛开放 | `modes/match.test.ts` 4 条 + `persistence/save.test.ts` 2 条 + `useWorldCupController.test.ts` 2 条；顺带修复 UI 读 `wcState.substitutionsLeft` 与内核不同步（长期显示 999） |
 | T-8 | 团战劣势补偿改为「人数差 X → 劣势方存活英雄普攻/每张防御牌 +2X」，替换原来的 +X 张防御牌；塔/无人机不吃 | `modes/brawl.test.ts` 6 条（3v2 / 3v1 / 清零 / 攻击 / 防御 / 无人机）；旧档缺 `brawlBonus` 时按 0 处理（`save.test.ts`） |
+| T-9 | 世界杯小组同分**不做加赛**：玩家与 AI 同分时玩家优先；AI 之间按净胜球/进球，仍同保持种子序 | `worldCup.test.ts` 3 条（玩家同分优先 / AI 同分排序 / 3 队同分） |
 
 > T-1 改了共享规则，`classic-v1.json.gz` 的 16 条快照是**有意重录**，不是回归；重录只改 `startRound` 与快照，命令序列 / args / rng 游标保持旧基线。
 

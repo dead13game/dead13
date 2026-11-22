@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 
 import { useWorldCupController } from "./useWorldCupController.js";
 import { getCtx, save } from "../game/api.js";
+import {
+  checkGroupAdvancement,
+  recordGroupMatchResult,
+} from "../game/worldCup.js";
 
 /**
  * VB-20 回归：世界杯击杀对手后必须离开比赛桌进换人界面。
@@ -135,6 +139,31 @@ describe("useWorldCupController — 同角色命名(KB-7)", () => {
     expect(c.currentPlayerName.value).toBe("测试队");
     expect(c.currentOpponentName.value).toBe("西班牙");
     expect(c.currentPlayerName.value).not.toBe(c.currentOpponentName.value);
+  });
+});
+
+describe("useWorldCupController — 小组赛同分不再加赛", () => {
+  it("三场小组赛打完直接进积分榜，不带加赛状态", () => {
+    const c = startGroupMatch();
+    // 玩家三场全负 → 0 分必然垫底（三支 AI 各从玩家身上拿一胜）
+    recordGroupMatchResult(c.wcState, 0, "away");
+    recordGroupMatchResult(c.wcState, 1, "away");
+    recordGroupMatchResult(c.wcState, 2, "away");
+
+    // 没有下一场小组赛 → finishGroupStage
+    c.startNextGroupMatch();
+
+    expect(c.uiMode.value).toBe("standings");
+    expect(c.wcState._groupFinished).toBe(true);
+    expect(c.wcState.groupStandings).toHaveLength(4);
+
+    const adv = checkGroupAdvancement(c.wcState);
+    // 出线判定只暴露 advanced/rank，没有加赛标记
+    expect(Object.keys(adv).sort()).toEqual(["advanced", "rank"]);
+    expect(c.wcState._playerRank).toBe(adv.rank);
+    expect(c.wcState._advanced).toBe(adv.advanced);
+    expect(adv.rank).toBe(4);
+    expect(adv.advanced).toBe(false);
   });
 });
 

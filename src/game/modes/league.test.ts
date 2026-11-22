@@ -152,6 +152,30 @@ describe("modes/league — 回合补给与结算", () => {
     expect(state.messageLog.some((m) => m.includes("劣势方补给"))).toBe(true);
   });
 
+  it("劣势补给按人头抽牌，不复制同一张牌", () => {
+    const { ctx, mode, state } = makeLeague();
+    // 玩家队 3 人死 1 人 → 2v3，人数差 1；劣势方每名存活者应得 1 张
+    const team0 = state.players.filter((p) => p.teamId === 0);
+    team0[0].alive = false;
+    const deckBefore = state.deck.length;
+
+    mode.onNewRound(ctx, state.round + 1);
+
+    const aliveTeam0 = state.players.filter((p) => p.teamId === 0 && p.alive);
+    expect(aliveTeam0).toHaveLength(2);
+    expect(aliveTeam0.every((p) => p.defensePile.length === 1)).toBe(true);
+    // 旧实现只抽 1 张再复制给每个人：牌库只少 1 张，两名英雄拿到同一张牌
+    expect(state.deck.length).toBe(deckBefore - 2);
+    const ids = aliveTeam0.flatMap((p) => p.defensePile.map((c) => c.id));
+    expect(new Set(ids).size).toBe(2);
+    for (const p of aliveTeam0) {
+      const card = p.defensePile[0];
+      expect(card.ownerUid).toBe(p.uid);
+      expect(card.defenseValue).toBe(card.value);
+      expect(card.maxDefenseValue).toBe(card.value);
+    }
+  });
+
   it("新回合清零围攻计数(漏掉会导致整场都被判围攻减半)", () => {
     const { ctx, mode, state } = makeLeague();
     state.players.forEach((p) => {

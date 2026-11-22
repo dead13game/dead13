@@ -55,12 +55,10 @@ export interface KnockoutOpponent {
   charId: number;
 }
 
-/** 小组出线判定 */
+/** 小组出线判定（同分规则确定性，不再有加赛） */
 export interface GroupAdvancement {
   advanced: boolean;
   rank: number;
-  needTiebreaker: boolean;
-  standings: GroupStandingRow[];
 }
 
 /**
@@ -284,9 +282,12 @@ export function calculateGroupStandings(state: WorldCupState): GroupStandingRow[
     }
   });
 
-  // 排序：积分高→净胜球多→进球多
+  // 排序：积分高 →（同分）玩家优先 → 净胜球多 → 进球多 → 保持种子序
+  // 同分不加赛：玩家与 AI 同分时玩家直接排前；AI 之间比净胜球/进球，
+  // 仍相同则返回 0 —— Array#sort 稳定，保持 groupTeams 的固定种子序，不掷随机。
   teams.sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
+    if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
     const gdA = a.goalsFor - a.goalsAgainst;
     const gdB = b.goalsFor - b.goalsAgainst;
     if (gdB !== gdA) return gdB - gdA;
@@ -299,28 +300,16 @@ export function calculateGroupStandings(state: WorldCupState): GroupStandingRow[
 }
 
 /**
- * 检查小组出线情况
+ * 检查小组出线情况（同分由 calculateGroupStandings 的确定性排序解决，不加赛）
  */
 export function checkGroupAdvancement(state: WorldCupState): GroupAdvancement {
   const standings = state.groupStandings || calculateGroupStandings(state);
   const playerIdx = standings.findIndex((t) => t.isPlayer);
   const rank = playerIdx + 1;
 
-  // 检查是否有同分情况（第2名和第3名同分时需要加赛）
-  let needTiebreaker = false;
-  if (standings.length >= 3) {
-    const second = standings[1];
-    const third = standings[2];
-    if (second && third && second.points === third.points) {
-      needTiebreaker = true;
-    }
-  }
-
   return {
     advanced: rank <= 2,
     rank,
-    needTiebreaker: needTiebreaker && (rank === 2 || rank === 3),
-    standings,
   };
 }
 

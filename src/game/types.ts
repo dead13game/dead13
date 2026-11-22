@@ -551,6 +551,8 @@ export interface CtxUnits {
 export interface CtxDeck {
   draw(n?: number): Card[];
   ensure(n?: number): void;
+  /** 把「抽出但未结算」的牌放回牌库并洗牌（cancel / 赌命抽不满） */
+  putBack(cards: Card[]): void;
   discard(...cards: (Card | null | undefined)[]): void;
   isExhausted(): boolean;
 }

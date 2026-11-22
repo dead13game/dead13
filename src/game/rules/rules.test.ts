@@ -5,6 +5,7 @@ import { createPlayer } from "../core/player.js";
 import { createRng, createSeededRng } from "../core/rng.js";
 import { createContext } from "../flow/context.js";
 import { createDeck } from "../core/cards.js";
+import { createUnit } from "../core/units.js";
 import type {
   CharState,
   Ctx,
@@ -279,6 +280,33 @@ describe("rules/damage — 防御消耗与死亡", () => {
     expect(ally.relations.allyUid).toBeNull();
     expect(onPlayerDeath).toHaveBeenCalledOnce();
     expect(ctx.state.grave.map((c) => c.id).sort()).toEqual(["bait1", "trap1"]);
+  });
+
+  it("英雄阵亡时召唤物防御区非护盾牌入墓", () => {
+    const ctx = makeCtx();
+    const hero = addPlayer(ctx, { uid: 1, hp: 3 });
+    const drone = createUnit({
+      uid: 501,
+      kind: "drone",
+      name: "无人机",
+      hp: 5,
+      ownerUid: hero.uid,
+    });
+    drone.defensePile.push(
+      { id: "summon-def", value: 5, faceUp: false },
+      { id: "summon-shield", value: 8, faceUp: true, isShield: true },
+    );
+    ctx.state.summons.push(drone);
+
+    const r = applyDamage(ctx, { target: hero, amount: 5 });
+
+    expect(r.died).toBe(true);
+    expect(drone.alive).toBe(false);
+    expect(drone.defensePile).toHaveLength(0);
+    // 非护盾牌随主人入墓（旧实现直接清空，牌凭空消失）
+    expect(ctx.state.grave.map((c) => c.id)).toContain("summon-def");
+    // 护盾牌是合成牌，丢弃不入墓（与玩家死亡一致）
+    expect(ctx.state.grave.map((c) => c.id)).not.toContain("summon-shield");
   });
 
   it("赌命惩罚让伤害 +1", () => {

@@ -203,6 +203,10 @@ function kill(
       if (s.ownerUid === player.uid && s.alive) {
         s.alive = false;
         s.hp = 0;
+        // 召唤物防御区的非护盾牌随主人入墓（护盾牌是合成牌，丢弃不入墓）
+        s.defensePile
+          .filter((c) => !c.isShield)
+          .forEach((c) => state.grave.push(c));
         s.defensePile = [];
         ctx.log(`${s.name} 随主人消失`);
       }

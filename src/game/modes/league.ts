@@ -154,12 +154,26 @@ export function createLeagueMatchMode({
       const reinforcement = computeDefenseReinforcement(ctx.state.players);
       if (reinforcement) {
         const { weakerTeamId, diff } = reinforcement;
-        ctx.deck.ensure(diff);
-        const drawn = ctx.deck.draw(diff);
-        for (const p of ctx.state.players) {
-          if (p.alive && p.teamId === weakerTeamId) {
-            drawn.forEach((c) => {
-              p.defensePile.push({ ...c, faceUp: false });
+        const heroes = ctx.state.players.filter(
+          (p) => p.alive && p.teamId === weakerTeamId,
+        );
+        // 按人头抽牌：每名存活英雄各 diff 张。旧实现只抽 diff 张再复制给每个人，
+        // 同一张牌会变多、牌库总数不守恒。
+        const need = diff * heroes.length;
+        ctx.deck.ensure(need);
+        const drawn = ctx.deck.draw(need);
+        let cursor = 0;
+        for (const p of heroes) {
+          // 牌不够时按实际数量依次分配，不复制
+          const share = drawn.slice(cursor, cursor + diff);
+          cursor += share.length;
+          for (const c of share) {
+            p.defensePile.push({
+              ...c,
+              faceUp: false,
+              ownerUid: p.uid,
+              defenseValue: c.value,
+              maxDefenseValue: c.value,
             });
           }
         }
@@ -168,7 +182,7 @@ export function createLeagueMatchMode({
         ctx.dev(
           CAT.STATE,
           `劣势方防御补给: ${teamName} 每人 +${diff} 张防御牌（人数差 ${diff}）`,
-          { weakerTeamId, diff },
+          { weakerTeamId, diff, heroes: heroes.length, drawn: drawn.length },
         );
       }
       return undefined;

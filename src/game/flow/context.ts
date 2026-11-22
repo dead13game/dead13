@@ -9,7 +9,7 @@
 //   - ctx.turn 由 flow/turn.js 通过 attachEngine 注入,避免 context ↔ turn 循环
 
 import { createRng } from "../core/rng.js";
-import { createFullDeck, draw, reshuffleFromGrave, shuffle } from "../core/cards.js";
+import { createFullDeck, draw, shuffle } from "../core/cards.js";
 import { CAT } from "../core/log.js";
 import {
   alivePlayers,
@@ -110,20 +110,30 @@ export function createContext(state: GameState, deps: ContextDeps = {}): Ctx {
       },
       /**
        * 保证牌库至少有 n 张。
-       * 优先用墓地重构;墓地也空时(牌全在防御区/陷阱里)按开局副数重新生成一副新牌库(KB-8)。
+       * 墓地非空时把「牌库剩余 + 墓地」一起洗回牌库（牌库里的 1..n-1 张不能丢）；
+       * 合并后仍不足 n 张时不造牌，由调用方按实际抽到的数量处理。
+       * 牌库与墓地同时为空时(牌全在防御区/陷阱里)按开局副数重新生成一副新牌库(KB-8)。
        */
       ensure(n = 1) {
         if (state.deck.length >= n) return;
 
         if (state.grave.length > 0) {
+          const deckLeft = state.deck.length;
           const graveCount = state.grave.length;
-          state.deck = reshuffleFromGrave(state.grave, rng);
+          // 旧实现 state.deck = reshuffleFromGrave(state.grave) 只用墓地替换牌库，
+          // 牌库剩余的 1..n-1 张会凭空消失。合并洗牌才守恒。
+          state.deck = shuffle([...state.deck, ...state.grave], rng);
           state.grave = [];
           ctx.log("牌库重构");
           ctx.dev(
             CAT.DECK,
-            `牌库重构: 墓地${graveCount}张 → 牌库${state.deck.length}张`,
-            { graveCount, deckCount: state.deck.length, round: state.round },
+            `牌库重构: 牌库${deckLeft}张+墓地${graveCount}张 → 牌库${state.deck.length}张`,
+            {
+              deckLeft,
+              graveCount,
+              deckCount: state.deck.length,
+              round: state.round,
+            },
           );
           return;
         }
@@ -137,6 +147,17 @@ export function createContext(state: GameState, deps: ContextDeps = {}): Ctx {
           CAT.ANOMALY,
           `牌库与墓地同时为空，重新生成 ${decks} 副牌（KB-8 边界）`,
           { deckCount: state.deck.length, round: state.round },
+        );
+      },
+      /** 把「抽出但未结算」的牌放回牌库并洗牌（cancel / 赌命抽不满） */
+      putBack(cards) {
+        const list = (cards ?? []).filter((c): c is Card => !!c);
+        if (list.length === 0) return;
+        state.deck = shuffle([...state.deck, ...list], rng);
+        ctx.devDebug(
+          CAT.DECK,
+          `牌回牌库: ${list.length}张 → 牌库${state.deck.length}张`,
+          { returned: list.map((c) => c.id), deckCount: state.deck.length },
         );
       },
       /** 入墓(跳过空值) */

@@ -154,7 +154,7 @@ npm run tauri:dev    # Tauri 桌面开发（前置：可用 Rust 工具链 + car
 > 源码为 TypeScript。约定见 [docs/ts-migration.md](docs/ts-migration.md)：类型导入必须 `import type`，import 一律保留 `.js` 后缀，禁止裸 `any`。
 > **注意：** 文中所有 `xxx.js` 是 import specifier 的写法，磁盘上的文件实体是 `xxx.ts`。
 
-**基线（2026-11）：** `npm run test` = 28 文件 / 314 用例全绿（vitest Duration < 2s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
+**基线（2026-11）：** `npm run test` = 29 文件 / 327 用例全绿（vitest Duration < 2s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
 
 ---
 
@@ -173,9 +173,9 @@ PR 以及 gh CLI 会导致用户 GitHub 账户封禁，禁止使用。
 ## 四、核心设计原则（每次变更必须遵守）
 
 1. **`src/game/` 分层且零依赖。** `core/ rules/ characters/ flow/ modes/ persistence/` 不引用 Vue、PIXI、GSAP 或浏览器 API（例外：控制器传进来的 `reactive`；`gameLogger` 的 `window.__GAME_LOG_LEVEL__` 调试开关，guard 已豁免）。规则在 `rules/`，角色在 `characters/`，动作写入集中 `flow/`。**由 `src/game/guard/` 机器守护。**
-   - 已知例外：`modes/` 与 `characters/` 的钩子有约 27 处直接写 `state.*`（顶层字段 + `state.turn.*`，如 `gameOver`/`phase`/`step`/`pending`）。这是结构债，**不要新增**，也别据此认为「分层已破坏」。
+   - 已知例外：`modes/` 与 `characters/` 的钩子有约 20 处直接写 `state.*`（顶层字段 + `state.turn.*`，如 `gameOver`/`phase`/`pending`）。这是结构债，**不要新增**，也别据此认为「分层已破坏」。
 2. **单向数据流：** `state`(Vue reactive) → `buildView(state)` 只读视图 → `usePixiSync` / 组件 → 渲染。**UI 不直接写 state**，所有动作走 `dispatch(state, command)`。控制器只在建房/重置/读档时写 state。
-3. **`pending` 是唯一的「等待玩家作答」载体。** 新建待决必须走 `setPending`；`state.step` 只是 `pending` 的派生字符串，仅供 UI 模板兼容。现有 7 处直接写 `PICK_ACTION`（setup/turn/brawl/snapshot）是待收口债，不要新增。
+3. **`pending` 是唯一的「等待玩家作答」载体。** 新建待决必须走 `setPending`；`state.step` 只是 `pending` 的派生字符串，仅供 UI 模板兼容。2026-11 已把原有 7 处直写收口到 `clearPending`，**新增代码一律不得直写 `state.step`**。
 4. **PixiJS 对象用 `shallowRef`，不用 `ref()`。** Vue 深度响应式代理会破坏纹理引用。GSAP 动画用 `sprite.scale.x` 不是 `scaleX`。
 5. **伤害计算链：** 基础值 → 加法加成（联赛/天气/月相/斗志/莉奈娅/联盟/背刺）→ 圣遗物倍率 → 角色倍率（如薇斯纳连击 priority 85）→ 陷阱判定 → 围攻减半 → 联盟平摊 → 防御牌吸收 → 扣血。顺序写在 `rules/modifiers.ts` 的 priority 常量里，**顺序即规则**。
    - 联盟平摊：`reduced = value - 2`；`盟友 = floor(reduced / 3)`；**目标拿余数**。
@@ -274,7 +274,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 
 - `pending.asker` 是 uid，`pending.options` 是可选目标 uid 列表，`pending.purpose` 是语义标签（`attack` / `ally` / `skill:aimiliya.freeze` …），UI/AI 都读它。
 - 取消待决 = `dispatch({ type: "cancel" })`。
-- `state.step` 只应由 `flow/pending.ts#setPending` 写；现存直写是待收口债（见 §四.3）。
+- `state.step` 只应由 `flow/pending.ts#setPending` / `clearPending` 写；2026-11 已收口原 7 处直写。
 
 命令一览（`dispatch` 的 `type`）：
 
@@ -311,7 +311,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 
 | 工具 | 用途 |
 | --- | --- |
-| `npm run test` | 314 用例 / 28 文件（含 guard + 差分回放） |
+| `npm run test` | 327 用例 / 29 文件（含 guard + 差分回放） |
 | `window.__PIXI_APP__` | 浏览器控制台访问 PIXI Application 内部状态 |
 | `[game]` 日志 | 结构化 JSON；`window.__GAME_LOG_LEVEL__` 动态调级；事件表见 [classic-refactor-plan.md](docs/classic-refactor-plan.md) §16 |
 | `npm run build` | CI/发布前必须过；postbuild 负责内联与图片复制 |
