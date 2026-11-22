@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { reactive } from "vue";
 
 import { createGameState, initGame } from "../flow/setup.js";
 import { createContext } from "../flow/context.js";
@@ -457,5 +458,21 @@ describe("modes/match — onAfterCheck(世界杯赛程路由,VB-20)", () => {
     killOpponent(ctx, mode, 3);
 
     expect(calls).toBe(1);
+  });
+
+  it("reactive 包装的 match 也能序列化（世界杯存档回归）", () => {
+    // 世界杯控制器用 reactive(match) 驱动 UI；Vue 代理不能被 structuredClone。
+    const mode = createMatchMode({
+      isGroupStage: true,
+      playerCharId: 1,
+      opponentCharId: 2,
+      wrap: reactive,
+    });
+
+    expect(() => mode.serialize()).not.toThrow();
+    const saved = mode.serialize();
+    expect(saved.match.substitutionsLeft).toBe(3);
+    expect(saved.match.opponentSubstitutionsLeft).toBe(3);
+    expect(() => JSON.stringify(saved)).not.toThrow();
   });
 });

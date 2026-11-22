@@ -17,6 +17,7 @@
 | KB-10 | 读档清空自己的存档点;且读档恢复计数导致「3 次」永不消耗 | ✅ 已修 | 读档后重新挂回存档点;`loadUses` 按读档前的剩余值 -1 |
 | KB-11 | 换人后角色私有状态(斗志/月相)残留 | ✅ 已修 | 换人时 `player.char = structuredClone(characterStateOf(newId))` |
 | KB-12 | 点球需要手动把 `matchOver` 改回 false 才能推进 | ✅ 已修 | `executePenaltyRound` 不再依赖 `matchOver` |
+| KB-13 | 世界杯模式「保存并退出」失败（无反应/控制台 DataCloneError），其他模式正常 | ✅ 已修 | 世界杯控制器用 `reactive(match)` 驱动 UI，而 `match.serialize()` 里的 `structuredClone` 无法克隆 Vue Proxy。改为纯逻辑层递归 `clonePlain()`，保留 `Infinity`/`undefined`。回归 `modes/match.test.ts` ›「reactive 包装的 match 也能序列化（世界杯存档回归）」 |
 
 ## v3.5 修复与新增（2026-10）
 

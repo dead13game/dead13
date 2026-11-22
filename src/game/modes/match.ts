@@ -327,7 +327,10 @@ export function createMatchMode({
 
     /** 存档:比赛进度是纯数据,可整体序列化 */
     serialize(): { match: MatchState } {
-      return { match: structuredClone(match) };
+      // 不能用 structuredClone：世界杯控制器用 reactive(match) 驱动 UI，
+      // Vue 的 Proxy 无法被 structuredClone（DataCloneError），会导致存档直接失败。
+      // 递归拷贝纯数据可穿透代理，同时保留 Infinity / undefined 等数值语义。
+      return { match: clonePlain(match) };
     },
 
     getGroupMatchResult(): "win" | "loss" | "draw" | null {
@@ -426,6 +429,27 @@ function applySubstitutionToPlayer(
   player.resources.skillUses = charData.maxUses ?? 0;
   // 角色私有状态必须清零,否则新角色会继承上一个角色的斗志/月相(KB-11)
   player.char = structuredClone(characterStateFor(charData.id));
+}
+
+/**
+ * 递归拷贝纯数据，用于存档序列化。
+ *
+ * 为什么不用 `structuredClone`：世界杯控制器把 match 包成 `reactive(match)`，
+ * Vue 的响应式代理不能被结构化克隆（`DataCloneError`），而纯逻辑层不能 import Vue
+ * 去 `toRaw`。递归枚举属性既能穿透代理，又能保留 `Infinity` / `undefined`。
+ */
+function clonePlain<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => clonePlain(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      out[key] = clonePlain((value as Record<string, unknown>)[key]);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 function startExtraTime(match: MatchState): null {

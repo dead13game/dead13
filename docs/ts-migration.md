@@ -10,7 +10,7 @@
 | 类型严格度 | `strict: true`，**禁止裸 `any`**（拿不准用 `unknown` + 收窄） |
 | 构建 | Vite 不变（esbuild 只擦类型，不改产物语义） |
 | 类型检查 | `npm run typecheck`（= `vue-tsc --noEmit`）必须 0 错误 |
-| 行为 | `npm run test` 27 文件 / 302 用例全绿（2026-11；迁移完成时 276 条）；差分回放（`testing/next-replay.test.ts`）逐位一致 |
+| 行为 | `npm run test` 27 文件 / 303 用例全绿（2026-11；迁移完成时 276 条）；差分回放（`testing/next-replay.test.ts`）逐位一致 |
 
 ## 2. 命令
 
@@ -62,7 +62,7 @@ npm run test         # 单元测试（vitest run）
 | Phase 3 | 26 个 Vue SFC → `<script setup lang="ts">` | ✅ 0 错误 |
 | Phase 4 | `allowJs: false`、配置文件 TS 化（`vite.config.ts` / `vitest.config.ts`）、审计与文档 | ✅ |
 
-**终态**：`src/` 下 0 个 `.js`、0 个非 TS 的 `.vue`、0 个 `any` / `@ts-ignore`、`npm run typecheck` 0 错误、`npm run test` 全绿（迁移完成时 276 条；2026-11 为 302 条）、`npm run build` 通过。
+**终态**：`src/` 下 0 个 `.js`、0 个非 TS 的 `.vue`、0 个 `any` / `@ts-ignore`、`npm run typecheck` 0 错误、`npm run test` 全绿（迁移完成时 276 条；2026-11 为 303 条）、`npm run build` 通过。
 
 ### 迁移期的两个契约决策
 

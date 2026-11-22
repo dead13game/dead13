@@ -117,7 +117,7 @@
 | --- | --- |
 | 产品版本 | **3.6.0**（`package.json` + `src/version.ts`，主菜单页脚可见） |
 | 平台 | Web（GitHub Pages）+ Tauri 桌面端 |
-| 测试基线 | `npm run test` = 27 文件 / 302 用例全绿（2026-11） |
+| 测试基线 | `npm run test` = 27 文件 / 303 用例全绿（2026-11） |
 
 > 版本号由 `src/version.test.ts` 锁死：`package.json` 与 `APP_VERSION` 不一致会红。Tauri 壳的 `tauri.conf.json` 版本独立，暂未跟随。
 
@@ -762,7 +762,7 @@
 
 ### 11.4 已裁决并落地（2026-11-22）
 
-> 7 条裁决全部落地；测试基线 27 文件 / 302 用例。
+> 7 条裁决全部落地；测试基线 27 文件 / 303 用例。
 
 | # | 主题 | 裁决 | 落地 | 测试 |
 | --- | --- | --- | --- | --- |
@@ -856,7 +856,7 @@
 
 ### 13.3 测试索引（哪些测试盯哪条规则）
 
-> 全量基线：27 文件 / 302 用例（2026-11，`npm run test`）。
+> 全量基线：27 文件 / 303 用例（2026-11，`npm run test`）。
 
 | 规则 | 测试（文件 › 用例） |
 | --- | --- |
@@ -878,7 +878,7 @@
 | 团战塔伤 / 和平期 / 行动顺序 / 复活 / 60 回合 / Ban-Pick | `modes/brawl.test.ts` 9 条 + `useBrawlController.test.ts` 5 条 |
 | 联赛 4 回合和平 / 禁结盟 / 补给 / 回合上限 / 团灭 | `src/game/modes/league.test.ts` 15 条 |
 | 联赛名次积分 / 卡牌加成 / 围攻 / 轮次与附加赛 | `leagueKernel.test.ts` 14 条 + `league.test.ts` 6 条 + `useLeagueController.test.ts` 3 条 |
-| 世界杯 90/120/点球/换人/进球归属 + 名单积分 | `modes/match.test.ts` 23 条 + `worldCup.test.ts` 6 条 |
+| 世界杯 90/120/点球/换人/进球归属 + 名单积分 | `modes/match.test.ts` 24 条 + `worldCup.test.ts` 6 条 |
 | 世界杯击杀后换人路由（VB-20） | `src/game/modes/match.test.ts` 3 条 + `useWorldCupController.test.ts` 4 条 |
 | 菜月昴存/读档（KB-9/KB-10） | `src/game/flow/flow.test.ts` 3 条 |
 | 技能门槛 UI/引擎分离（KB-3） | 同上 3 条 |
@@ -909,4 +909,4 @@
 
 **产品裁决（7 条，已于 2026-11-22 全部裁决并落地）**：见 11.4；T-4a/T-6a 的补充结论见 11.6。
 
-**未验证项（诚实说明）**：① T-1 已由 `flow/attack-gate.test.ts` 3 条 + 联赛 2 条 + 16 条回放重录覆盖，不再是静态推断；② 第 13.3 节用例数已按 `npm run test` 实际输出校准（27 文件 / 302 用例）；③ 角色「无测试」的判断基于测试文件里是否出现该角色名/技能名，仍可能漏掉按 id 隐式覆盖的用例。
+**未验证项（诚实说明）**：① T-1 已由 `flow/attack-gate.test.ts` 3 条 + 联赛 2 条 + 16 条回放重录覆盖，不再是静态推断；② 第 13.3 节用例数已按 `npm run test` 实际输出校准（27 文件 / 303 用例）；③ 角色「无测试」的判断基于测试文件里是否出现该角色名/技能名，仍可能漏掉按 id 隐式覆盖的用例。
