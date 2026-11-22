@@ -6,6 +6,7 @@ import type { Ref } from "vue";
 import type {
   SoloActionResult,
   SoloAttrKey,
+  SoloEventDef,
   SoloEventResult,
   SoloMapNode,
   SoloNodeType,
@@ -23,8 +24,9 @@ import {
   enemyResolve,
   claimCardReward,
 } from "./logic/soloCombat.js";
-import { applyEventOption } from "./logic/soloEvents.js";
+import { applyEventOption, rollEventForChapter, SOLO_EVENTS } from "./logic/soloEvents.js";
 import { SOLO_CONST, SOLO_ENEMIES, DEFAULT_CHAR_ID, NODE_META } from "./logic/soloConstants.js";
+import { SOLO_CHAPTERS, getChapterDef } from "./logic/soloChapters.js";
 import {
   shopCatalog,
   shopBuy,
@@ -47,6 +49,12 @@ import {
  */
 export type SoloUiMode = "map" | "battle" | "reward" | "event" | "shop" | "camp" | "gameover";
 
+/**
+ * 入口阶段（对局开始前）：
+ * mode = 子模式选择 / chars = 角色选择 / none = 已进入对局（显示原有面板）
+ */
+export type SoloEntryStage = "mode" | "chars" | "none";
+
 /** 「前往下一节点（类型）」按钮所需信息 */
 export interface SoloNextNodeInfo {
   type: SoloNodeType;
@@ -65,10 +73,12 @@ export interface SoloHealResult extends SoloShopResult {
 export interface SoloController {
   /** 单机存档状态（reactive，UI 只读渲染） */
   soloState: SoloState;
-  /** 是否已开始一局（false 时 App.vue 显示主菜单） */
+  /** 是否已开始一局（入口选角阶段为 false，选定角色 / 读档后为 true；App.vue 据此切 BGM） */
   soloStarted: Ref<boolean>;
   /** 当前界面 */
   uiMode: Ref<SoloUiMode>;
+  /** 入口阶段（mode / chars 时 SoloShell 显示选择界面，none 时显示对局面板） */
+  entryStage: Ref<SoloEntryStage>;
   /** 战斗操作失败提示 */
   battleMsg: Ref<string>;
   /** 事件结算结果（展示后点「前往下一节点」） */
@@ -76,8 +86,12 @@ export interface SoloController {
   /** 战斗奖励是否已领 */
   rewardClaimed: Ref<boolean>;
 
-  /** 开始一局（默认角色玛薇卡） */
+  /** 开始一局（无参 = 默认角色玛薇卡并停在入口；传 charId = 按该角色直接开局） */
   initSolo: (charId?: number) => void;
+  /** 入口：从子模式选择进入角色选择 */
+  showCharacterSelect: () => void;
+  /** 入口：从角色选择返回子模式选择 */
+  backToEntry: () => void;
   quitSolo: () => void;
 
   /** 进入当前节点 */
@@ -132,27 +146,58 @@ export function useSoloController(): SoloController {
   const soloState: SoloState = reactive(createSoloState(DEFAULT_CHAR_ID));
   const soloStarted = ref<boolean>(false);
   const uiMode = ref<SoloUiMode>("map");
+  /** 入口阶段：默认 none，App 进入单机模式时由 initSolo() 无参切到 mode */
+  const entryStage = ref<SoloEntryStage>("none");
   const battleMsg = ref<string>("");
   const eventResult = ref<SoloEventResult | null>(null); // 事件结算结果（展示后点"前往下一节点"）
   const rewardClaimed = ref<boolean>(false); // 战斗奖励是否已领
 
   // ---- 开始 / 退出 ----
 
-  function initSolo(charId: number = DEFAULT_CHAR_ID): void {
-    Object.assign(soloState, createSoloState(charId));
-    soloStarted.value = true;
+  /**
+   * 开始一局。
+   * - 传 charId：按该角色直接开局（角色选择「开始」/ 结算「再来一局」）；
+   * - 无参：兼容旧入口，仍用默认角色（玛薇卡）建局，但停在入口的子模式选择。
+   */
+  function initSolo(charId?: number): void {
+    Object.assign(soloState, createSoloState(charId ?? DEFAULT_CHAR_ID));
+    // 入口阶段（无参）还没真正开始一局：保持 soloStarted=false，避免选角界面切战斗 BGM
+    soloStarted.value = charId !== undefined;
+    entryStage.value = charId === undefined ? "mode" : "none";
     uiMode.value = "map";
     eventResult.value = null;
     rewardClaimed.value = false;
     battleMsg.value = "";
   }
 
+  /** 入口：进入角色选择 */
+  function showCharacterSelect(): void {
+    entryStage.value = "chars";
+  }
+
+  /** 入口：返回子模式选择 */
+  function backToEntry(): void {
+    entryStage.value = "mode";
+  }
+
   function quitSolo(): void {
     soloStarted.value = false;
     uiMode.value = "map";
+    entryStage.value = "mode";
   }
 
   // ---- 节点流程 ----
+
+  /**
+   * 事件节点锁定本次要展示的事件：旧档节点带 eventId 就沿用（兼容），
+   * 新节点表不带 eventId → 按当前章抽池（排除本局已抽过的，写进 usedEvents）。
+   */
+  function prepareEventNode(node: SoloMapNode): SoloEventDef {
+    const byId = node.eventId ? SOLO_EVENTS[node.eventId] : undefined;
+    const ev = byId ?? rollEventForChapter(soloState);
+    soloState.pendingEvent = ev;
+    return ev;
+  }
 
   /** 进入当前节点 */
   function enterNode(): void {
@@ -172,6 +217,8 @@ export function useSoloController(): SoloController {
       startCombat(soloState, node.enemy ?? "");
       uiMode.value = "battle";
     } else if (node.type === "event") {
+      // 同一节点重复进入时沿用已锁定的事件，避免重复抽池
+      if (!soloState.pendingEvent) prepareEventNode(node);
       uiMode.value = "event";
     } else if (node.type === "shop") {
       uiMode.value = "shop";
@@ -184,6 +231,7 @@ export function useSoloController(): SoloController {
   function completeNode(): void {
     eventResult.value = null;
     rewardClaimed.value = false;
+    soloState.pendingEvent = null; // 事件展示结束，清掉待展示事件
     if (soloState.gameOver) {
       uiMode.value = "gameover";
       return;
@@ -201,11 +249,18 @@ export function useSoloController(): SoloController {
     return `${NODE_META[n.type]?.icon || ""}${NODE_META[n.type]?.name || n.type}`;
   }
 
-  /** 下一节点信息（"前往下一节点（类型）"按钮用） */
+  /**
+   * 下一节点信息（"前往下一节点（类型）"按钮用）。
+   * 本章已到末尾时，跨章预览下一章首个节点；最后一章末尾返回 null。
+   */
   function nextNodeInfo(): SoloNextNodeInfo | null {
     const n = soloState.mapNodes[soloState.nodeIndex + 1];
-    if (!n) return null;
-    return { type: n.type, label: nodeLabel(n) };
+    if (n) return { type: n.type, label: nodeLabel(n) };
+    const nextChapter = soloState.chapter + 1;
+    if (nextChapter > SOLO_CHAPTERS.length) return null;
+    const first = getChapterDef(nextChapter).nodes[0];
+    if (!first) return null;
+    return { type: first.type, label: `第 ${nextChapter} 章 · ${nodeLabel(first)}` };
   }
 
   /** 前往下一节点（事件/奖励结算后） */
@@ -280,9 +335,12 @@ export function useSoloController(): SoloController {
 
   function resolveEventOption(optionIdx: number): SoloEventResult {
     const node = getCurrentNode(soloState);
-    const eventId = node?.eventId;
-    if (!eventId) return { ok: false };
-    const r = applyEventOption(soloState, eventId, optionIdx);
+    // 优先用进入节点时锁定的事件；旧档（节点带 eventId）兜底按 id 取
+    const event =
+      soloState.pendingEvent ??
+      (node?.eventId ? SOLO_EVENTS[node.eventId] : null);
+    if (!event) return { ok: false };
+    const r = applyEventOption(soloState, event.id, optionIdx);
     if (soloState.gameOver) {
       uiMode.value = "gameover";
       return r;
@@ -370,6 +428,7 @@ export function useSoloController(): SoloController {
       const data: unknown = JSON.parse(raw);
       deserializeSolo(soloState, data);
       soloStarted.value = true;
+      entryStage.value = "none";
       battleMsg.value = "";
       eventResult.value = null;
       rewardClaimed.value = false;
@@ -389,8 +448,11 @@ export function useSoloController(): SoloController {
       } else {
         // 非战斗节点：按节点类型恢复
         const node = getCurrentNode(soloState);
-        if (node?.type === "event") uiMode.value = "event";
-        else if (node?.type === "shop") uiMode.value = "shop";
+        if (node?.type === "event") {
+          // 存档里带着待展示事件就沿用；缺失（旧档）则重新锁定一个
+          if (!soloState.pendingEvent) prepareEventNode(node);
+          uiMode.value = "event";
+        } else if (node?.type === "shop") uiMode.value = "shop";
         else if (node?.type === "camp") uiMode.value = "camp";
         else uiMode.value = "map";
       }
@@ -408,10 +470,13 @@ export function useSoloController(): SoloController {
     soloState,
     soloStarted,
     uiMode,
+    entryStage,
     battleMsg,
     eventResult,
     rewardClaimed,
     initSolo,
+    showCharacterSelect,
+    backToEntry,
     quitSolo,
     enterNode,
     completeNode,

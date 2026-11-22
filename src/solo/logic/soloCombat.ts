@@ -1,17 +1,27 @@
 // 单机战斗结算 — 抽3选2 / 行动力 / 牌堆坟场 / 护盾 / 斗志 / AI 随机出牌
 // 纯逻辑层，零依赖（设计文档 docs/solo-roguelike-design.md v0.8）
 
-import { SOLO_CONST, SOLO_CARDS, SOLO_ENEMIES } from "./soloConstants.js";
+import {
+  SOLO_CONST,
+  SOLO_CARDS,
+  SOLO_ENEMIES,
+  SOLO_CHAPTERS,
+  getChapterScale,
+  getSoloCharOrDefault,
+} from "./soloConstants.js";
 import { createFullDeck, shuffleDeck, drawCards } from "../../game/core/cards.js";
 import { LOG_TYPE } from "../../game/gameLogger.js";
 import { recordSound } from "../../game/soundEvents.js";
 import { getCardStats, awardBattleReward } from "./solo.js";
-import type { Card, GameState } from "../../game/types.js";
+import type { Card } from "../../game/types.js";
+import type { SoloCharCtx, SoloCharDef } from "./soloCharacters/types.js";
 import type {
   CardAgg,
   SoloActionResult,
+  SoloCard,
   SoloCombatState,
   SoloEnemyAnnounce,
+  SoloEnemyBuff,
   SoloPickPokerResult,
   SoloPileCard,
   SoloPhase,
@@ -37,6 +47,20 @@ function addToAgg(agg: CardAgg, cardId: string, count: number): void {
   agg[cardId] = (agg[cardId] || 0) + count;
 }
 
+/** 读敌方 BUFF 的数值字段（无该 BUFF 或无数值型 BUFF 时为 0） */
+function enemyBuffValue(c: SoloCombatState, kind: SoloEnemyBuff["kind"]): number {
+  const buff = c.enemyBuff;
+  if (!buff || buff.kind !== kind) return 0;
+  return "value" in buff ? buff.value : 0;
+}
+
+/** 狂怒：敌方 HP 低于一半后，每段伤害 +value（与章节 dmgBonus 叠加） */
+function enemyEnrageBonus(c: SoloCombatState): number {
+  const buff = c.enemyBuff;
+  if (!buff || buff.kind !== "enrage") return 0;
+  return c.enemyHp * 2 < c.enemyMaxHp ? buff.value : 0;
+}
+
 function removeFromAgg(agg: CardAgg, cardId: string, count: number): void {
   if (!agg[cardId]) return;
   agg[cardId] -= count;
@@ -49,6 +73,18 @@ function removeFromAgg(agg: CardAgg, cardId: string, count: number): void {
  */
 function recordSoloSound(state: SoloState, type: string): void {
   recordSound(state, type);
+}
+
+/** 当前角色插件定义（charId 未注册时回落默认角色） */
+function charDef(state: SoloState): SoloCharDef {
+  return getSoloCharOrDefault(state.player.charId);
+}
+
+/** 构造角色钩子上下文（combat 不存在时返回 null） */
+function charCtx(state: SoloState): SoloCharCtx | null {
+  const c = state.combat;
+  if (!c) return null;
+  return { combat: c, player: state.player, state };
 }
 
 /** 从牌堆抽 n 张并聚合进 hand；牌堆空时从 grave 洗回 */
@@ -117,21 +153,63 @@ function refillPoker(state: SoloState): void {
   }
 }
 
+// ---- 卡池扩展（13 → 37）辅助 ----
+
+/** 是否攻击卡（physical / magic）：蓄力 / 磨刀 / 追击都按它判定 */
+function isAttackCard(card: SoloCard | undefined): boolean {
+  return !!card && (card.type === "physical" || card.type === "magic");
+}
+
+/** 本回合玩家是否已打出过攻击卡（不含本次，用于追击 comboDiscount） */
+function hasPlayedAttackThisRound(c: SoloCombatState): boolean {
+  return c.playedQueue.some(
+    (e) =>
+      e.side === "player" &&
+      e.round === c.round &&
+      isAttackCard(SOLO_CARDS[e.cardId]),
+  );
+}
+
+/**
+ * 单张实际费用：
+ * - 死守 spendAllAp：当前全部行动力（由 playCard 统一处理，至少 1 才能打）；
+ * - 回旋刃 costGrowth：base + 本回合累计递增；
+ * - 追击 comboDiscount：本回合已出过攻击卡则 -N（最低 0）。
+ */
+function perCardCost(c: SoloCombatState, stats: SoloCard): number {
+  if (stats.spendAllAp) return c.actionPoints;
+  let cost = stats.cost + (c.costGrowth[stats.id] ?? 0);
+  if (stats.comboDiscount && hasPlayedAttackThisRound(c)) {
+    cost -= stats.comboDiscount;
+  }
+  return Math.max(0, cost);
+}
+
 // ---- 创建战斗 ----
 
-/** 开始一场战斗 */
+/** 开始一场战斗（应用章节缩放 → 按角色 schema 重置 charState → onCombatStart → 玩家回合） */
 export function startCombat(state: SoloState, enemyKey: string): void {
   const enemy = SOLO_ENEMIES[enemyKey];
+  if (!enemy) return; // 无此敌人（脏节点/占位表）不进场
+  const def = charDef(state);
+  const scale = getChapterScale(state.chapter);
+  // 章节缩放：hpMul 乘敌方 HP（dmgBonus 在敌方造成伤害时叠加）
+  const enemyMaxHp = Math.max(1, Math.round(enemy.hp * scale.hpMul));
+  // 敌方 BUFF：shieldUp = 战斗开始即获得护盾
+  const enemyBuff = enemy.buff;
+  const startShield =
+    enemyBuff?.kind === "shieldUp" ? enemyBuff.value : 0;
   state.combat = {
     enemyKey,
     enemyName: enemy.name,
-    enemyHp: enemy.hp,
-    enemyMaxHp: enemy.hp,
-    enemyShield: 0,
-    enemyBuff: enemy.buff || null,
+    enemyHp: enemyMaxHp,
+    enemyMaxHp,
+    enemyShield: startShield,
+    enemyBuff,
     enemySpirit: 0,
     enemyNextActionDrain: 0, // 冰锥 debuff
     enemyNextShieldPen: 0, // 破甲 debuff（下回合敌方护盾获取 -2）
+    enemyShock: 0, // 感电层数（敌方回合结束结算）
     playerPile: shuffleDeck(expandDeck(state.player.deck)),
     playerHand: {},
     playerGrave: {},
@@ -145,7 +223,14 @@ export function startCombat(state: SoloState, enemyKey: string): void {
     playsThisTurn: 0,
     playedQueue: [], // 最近打出的牌（最多 6 种）：[{cardId, count, side:'player'|'enemy'}]
     playerShield: 0,
-    fightingSpirit: 0,
+    playerThorns: 0, // 本回合荆棘反弹（新回合开始清零）
+    nextAttackMul: 0, // 蓄力倍率（用掉清零）
+    atkBonus: 0, // 本回合攻击卡加伤（磨刀叠加）
+    shockOnHit: 0, // 本回合受击给敌叠感电（雷铠）
+    nextTurnApBonus: 0, // 下回合行动力加成（角色钩子累积）
+    costGrowth: {}, // 回旋刃本回合费用递增
+    // 角色专属状态：每场战斗按插件 schema 重置（玛薇卡 = { spirit: 0 }）
+    charState: { ...def.schema },
     round: 0,
     phase: "pick-poker", // pick-poker → draw-skill → play → enemy → won/lost
     log: [],
@@ -155,10 +240,15 @@ export function startCombat(state: SoloState, enemyKey: string): void {
     enemySpent: 0,
     enemyPendingPlay: null,
   };
+  const ctx = charCtx(state);
+  if (ctx) def.hooks.onCombatStart?.(ctx);
   state.devLog.info(LOG_TYPE.SOLO_NODE, `战斗开始：${enemy.name}`, {
     enemyKey,
-    enemyHp: enemy.hp,
-    enemyBuff: enemy.buff || null,
+    enemyKind: enemy.kind,
+    enemyHp: enemyMaxHp,
+    enemyBuff: enemy.buff,
+    chapter: state.chapter,
+    scale,
     playerHp: state.player.hp,
     playerDeck: { ...state.player.deck },
   });
@@ -178,7 +268,17 @@ export function startPlayerTurn(state: SoloState): void {
   c.playsThisTurn = 0;
   c.enemyNextActionDrain = 0;
   c.enemyNextShieldPen = 0;
+  // 回合级临时状态：上一回合的荆棘 / 蓄力 / 加伤 / 雷铠 / 费用递增全部清空。
+  // 放在新回合开始清，是为了让「本回合」的荆棘与雷铠能覆盖中间的敌方回合。
+  c.playerThorns = 0;
+  c.nextAttackMul = 0;
+  c.atkBonus = 0;
+  c.shockOnHit = 0;
+  c.costGrowth = {};
   c.phase = "pick-poker";
+  // 角色钩子：回合开始（扑克已抽到手，等待选牌）
+  const ctx = charCtx(state);
+  if (ctx) charDef(state).hooks.onTurnStart?.(ctx);
 }
 
 /**
@@ -201,17 +301,32 @@ export function pickPoker(
     return { ok: false, reason: "选择非法" };
   }
   let ap = poker[actionIdxA].value + poker[actionIdxB].value;
-  // 玛薇卡斗志：每 5 层行动力 +1
-  ap += Math.floor(c.fightingSpirit / SOLO_CONST.SPIRIT_PER_ACTION);
+  let drawCount = poker[drawIdx].value; // 1-13 直接抽
+  // 角色累积的「下回合行动力加成」：本回合消费掉
+  const carriedAp = c.nextTurnApBonus || 0;
+  if (carriedAp) {
+    ap += carriedAp;
+    c.nextTurnApBonus = 0;
+  }
+  // 角色钩子：算完行动力/抽牌数后允许钩子改写（玛薇卡：每 5 层斗志行动力 +1）
+  const def = charDef(state);
+  const ctx = charCtx(state);
+  if (ctx) {
+    const patch = def.hooks.onPokerPicked?.(ctx, ap, drawCount);
+    if (patch) {
+      if (typeof patch.actionPoints === "number") ap = patch.actionPoints;
+      if (typeof patch.drawCount === "number") drawCount = patch.drawCount;
+    }
+  }
   c.actionPoints = ap;
-  c.drawCount = poker[drawIdx].value; // 1-13 直接抽
+  c.drawCount = drawCount;
   c.pendingPoker = null;
   c.phase = "draw-skill";
   state.devLog.debug(LOG_TYPE.SOLO_POKER_PICK, "选牌：行动力+抽牌数", {
     actionCards: [poker[actionIdxA].rank! + poker[actionIdxA].suit!, poker[actionIdxB].rank! + poker[actionIdxB].suit!],
     drawCard: poker[drawIdx].rank! + poker[drawIdx].suit!,
     actionPoints: ap,
-    spirit: c.fightingSpirit,
+    spirit: c.charState.spirit ?? 0,
     drawCount: c.drawCount,
   });
   drawSkill(state);
@@ -233,7 +348,16 @@ export function drawSkill(state: SoloState): void {
 }
 
 /**
- * 打出技能卡（同名牌可一次打 count 张）
+ * 打出技能卡（同名牌可一次打 count 张）。
+ *
+ * 结算顺序（顺序即规则）：
+ * 1. 费用：死守 = 全部行动力（≥1 才能打）/ 否则 (基础 + 递增 − 追击减费) × count；
+ * 2. 扣行动力、移出手牌 → 坟场（回旋刃回手并递增本回合费用）；
+ * 3. 铸盾术：结算前先给敌方加盾（随后伤害照常吃盾）；
+ * 4. 主效果：攻击（蓄力 ×N → 磨刀 +N → hits 段 ×count）/ 防御（盾击 / 死守 / 常规护盾）；
+ * 5. 通用效果：回气 → 补抽 → 感电 → 放电 → 固定回血 → 行动力 → 蓄力 → 磨刀 → 荆棘
+ *    → 雷铠 → 决意 → 过载自伤；
+ * 6. 角色钩子 onCardPlayed → 胜负判定。
  */
 export function playCard(
   state: SoloState,
@@ -249,8 +373,8 @@ export function playCard(
     });
     return { ok: false, reason: "非出牌阶段" };
   }
-  const card = SOLO_CARDS[cardId];
-  if (!card) {
+  const baseStats = getCardStats(state, cardId); // 含升级加成
+  if (!baseStats) {
     state.devLog?.warn(LOG_TYPE.SOLO_CARD_PLAY, "出牌失败：无此卡", { cardId });
     return { ok: false, reason: "无此卡" };
   }
@@ -263,7 +387,26 @@ export function playCard(
     });
     return { ok: false, reason: "手牌不足" };
   }
-  const cost = card.cost * count;
+  // 角色钩子：结算前允许改费用 / 数值（返回 void = 不改，返回新卡 = 按新卡结算）
+  const def = charDef(state);
+  const ctx = charCtx(state);
+  const modified = ctx ? def.hooks.modifyCardEffect?.(ctx, baseStats) : undefined;
+  const stats = modified ?? baseStats;
+
+  // 1. 费用（死守是动态费用，按「当前全部行动力」一次性结算，不乘 count）
+  let cost: number;
+  if (stats.spendAllAp) {
+    if (c.actionPoints < 1) {
+      state.devLog?.warn(LOG_TYPE.SOLO_CARD_PLAY, "出牌失败：死守需要行动力", {
+        cardId,
+        actionPoints: c.actionPoints,
+      });
+      return { ok: false, reason: "行动力不足" };
+    }
+    cost = c.actionPoints;
+  } else {
+    cost = perCardCost(c, stats) * count;
+  }
   if (c.actionPoints < cost) {
     state.devLog?.warn(LOG_TYPE.SOLO_CARD_PLAY, "出牌失败：行动力不足", {
       cardId,
@@ -274,58 +417,133 @@ export function playCard(
     return { ok: false, reason: "行动力不足" };
   }
 
+  // 2. 付费与去处
   c.actionPoints -= cost;
   c.playsThisTurn += 1;
   removeFromAgg(c.playerHand, cardId, count);
-  addToAgg(c.playerGrave, cardId, count);
+  if (stats.returnToHand) {
+    // 回旋刃：不进坟场，回到手牌；本回合内该卡费用递增（回合结束清空）
+    c.costGrowth[stats.id] = (c.costGrowth[stats.id] || 0) + (stats.costGrowth || 0);
+    addToAgg(c.playerHand, cardId, count);
+  } else {
+    addToAgg(c.playerGrave, cardId, count);
+  }
   pushPlayedQueue(c, cardId, count, "player"); // 记录到最近打出队列
-  state.devLog.info(LOG_TYPE.SOLO_CARD_PLAY, `打出 ${SOLO_CARDS[cardId].name}×${count}`, {
+  state.devLog.info(LOG_TYPE.SOLO_CARD_PLAY, `打出 ${stats.name}×${count}`, {
     cardId,
     count,
     cost,
     actionPointsLeft: c.actionPoints,
     playsThisTurn: c.playsThisTurn,
-    spirit: c.fightingSpirit,
+    spirit: c.charState.spirit ?? 0,
     playerHp: state.player.hp,
     playerShield: c.playerShield,
+    enemyShock: c.enemyShock,
+    atkBonus: c.atkBonus,
+    nextAttackMul: c.nextAttackMul,
   });
 
-  const stats = getCardStats(state, cardId); // 含升级加成
+  // 3. 铸盾术：先给敌方加盾（随后伤害照常吃盾，会被自己给的盾吸收）
+  if (stats.giveEnemyShield) {
+    c.enemyShield += stats.giveEnemyShield * count;
+  }
+
   const attr = state.player.attrs;
 
-  if (card.type === "physical" || card.type === "magic") {
-    // 攻击/治疗：攻击卡可多段（连击 hits）
-    recordSoloSound(state, "attack");
-    const dmg = card.base! + attr[card.type === "physical" ? "str" : "mag"];
-    const hits = card.hits || 1;
-    for (let i = 0; i < count * hits; i++) {
-      damageEnemy(state, dmg, stats!.armorPen || 0);
-      // 结算函数可能改写 phase（TS 控制流看不到），断言避免窄化误判
-      if ((c.phase as SoloPhase) === "won") break;
-    }
-    if (card.heal) healSelf(state, card.base! + attr.mag, count);
-    if (card.actionDrain) c.enemyNextActionDrain = card.actionDrain;
-  } else if (card.type === "defense") {
-    recordSoloSound(state, "defense");
-    const shield = card.base! + attr.def;
-    c.playerShield += shield * count;
-    if (card.actionRefund) c.actionPoints += card.actionRefund;
-  } else if (card.type === "utility") {
-    if (card.fightingSpirit) {
-      c.fightingSpirit += card.fightingSpirit * count;
-    }
-    if (card.drawBonus) {
-      // 专注：立即补抽 drawBonus 张
-      drawIntoPile(
-        state,
-        c.playerPile,
-        c.playerHand,
-        c.playerGrave,
-        card.drawBonus * count,
+  // 4. 主效果
+  if (isAttackCard(stats) && stats.base !== undefined) {
+    if (stats.heal && stats.hits === undefined) {
+      // 治愈：只回血，不造成伤害（设计 §12.2「4 + 法力 回血」）
+      recordSoloSound(state, "defense");
+      healSelf(state, stats.base + attr.mag, count);
+    } else {
+      // 攻击卡可多段（连击 hits）
+      recordSoloSound(state, "attack");
+      // 角色倍率（薇斯纳连击 dmgMul）：先按「基础 + 属性 + 加伤」乘倍率并向下取整；
+      // 蓄力 nextAttackMul 在它之后另乘一次（顺序固定，见函数注释）。
+      let dmg = Math.floor(
+        (stats.base + attr[stats.type === "physical" ? "str" : "mag"] + c.atkBonus) *
+          (stats.dmgMul ?? 1),
       );
-      enforceHandLimit(c.playerHand, c.playerGrave);
+      // 蓄力：本回合下一张攻击卡最终数值 ×N（向下取整），用掉清零
+      if (c.nextAttackMul > 1) {
+        dmg = Math.floor(dmg * c.nextAttackMul);
+        c.nextAttackMul = 0;
+      }
+      const hits = stats.hits || 1;
+      for (let i = 0; i < count * hits; i++) {
+        damageEnemy(state, dmg, stats.armorPen || 0, stats.ignoreShield === true);
+        // 结算函数可能改写 phase（TS 控制流看不到），断言避免窄化误判
+        if ((c.phase as SoloPhase) === "won" || (c.phase as SoloPhase) === "lost") break;
+        // 敌方荆棘：每段攻击伤害后反弹（放电 / 盾击 / 感电不走这条路径，不触发）
+        const thorns = enemyBuffValue(c, "thorns");
+        if (thorns > 0) {
+          damagePlayerDirect(state, thorns, "敌方荆棘");
+          if ((c.phase as SoloPhase) === "won" || (c.phase as SoloPhase) === "lost") break;
+        }
+      }
+      if (stats.heal) healSelf(state, stats.base + attr.mag, count);
+    }
+    // 降行动力：同回合多张叠加（敌方回合开始时统一消费并清零）
+    if (stats.actionDrain) c.enemyNextActionDrain += stats.actionDrain;
+  } else if (stats.type === "defense") {
+    recordSoloSound(state, "defense");
+    if (stats.shieldToDamage) {
+      // 盾击：floor(当前护盾 × ratio)，不清空护盾、不吃敌方护盾（直接扣 HP）
+      const dmg = Math.floor(c.playerShield * stats.shieldToDamage) * count;
+      if (dmg > 0) damageEnemyDirect(state, dmg, "盾击");
+    } else if (stats.spendAllAp) {
+      // 死守：盾 = floor(消耗行动力 × ratio) + 防御（已按全部行动力付费）
+      const shield = Math.floor(cost * (stats.shieldFromAp || 0)) + attr.def;
+      gainShield(state, shield);
+    } else {
+      gainShield(state, ((stats.base || 0) + attr.def) * count);
     }
   }
+
+  // 5. 通用效果（跨类型；顺序见函数注释）
+  if (stats.actionRefund) c.actionPoints += stats.actionRefund;
+  if (stats.drawBonus) {
+    drawIntoPile(
+      state,
+      c.playerPile,
+      c.playerHand,
+      c.playerGrave,
+      stats.drawBonus * count,
+    );
+    enforceHandLimit(c.playerHand, c.playerGrave);
+  }
+  if (stats.shock) c.enemyShock += stats.shock * count;
+  if (stats.detonate) {
+    // 放电：立即结算 层数 × N（不吃盾）并清空层数
+    const dmg = c.enemyShock * stats.detonate;
+    if (dmg > 0) damageEnemyDirect(state, dmg, "放电");
+    c.enemyShock = 0;
+  }
+  if (stats.healFlat) healSelf(state, stats.healFlat, count);
+  if (stats.apGain) c.actionPoints += stats.apGain * count;
+  if (stats.nextAttackMul) c.nextAttackMul = stats.nextAttackMul;
+  if (stats.atkBonus) c.atkBonus += stats.atkBonus; // 磨刀叠加
+  if (stats.thorns) c.playerThorns += stats.thorns; // 多张叠加
+  if (stats.shockOnHit) c.shockOnHit += stats.shockOnHit;
+  if (stats.lowHpShield || stats.lowHpAp) {
+    // 决意：仅 HP < 50% 生效，否则只吃费用、日志注明未触发
+    const belowHalf = state.player.hp * 2 < state.player.maxHp;
+    if (belowHalf) {
+      if (stats.lowHpShield) gainShield(state, stats.lowHpShield);
+      if (stats.lowHpAp) c.actionPoints += stats.lowHpAp;
+    } else {
+      state.devLog.debug(LOG_TYPE.SOLO_CARD_PLAY, "决意未触发（HP 不低于半血）", {
+        cardId,
+        hp: state.player.hp,
+        maxHp: state.player.maxHp,
+      });
+    }
+  }
+  if (stats.selfDamage) selfDamage(state, stats.selfDamage * count); // 过载：不致死
+
+  // 结算完成 → 角色钩子（玛薇卡：「狂怒」在这里叠斗志）
+  if (ctx) def.hooks.onCardPlayed?.(ctx, stats, count, cost);
 
   if ((c.phase as SoloPhase) !== "won" && (c.phase as SoloPhase) !== "lost") {
     checkVictory(state);
@@ -337,16 +555,82 @@ export function playCard(
 export function endTurn(state: SoloState): SoloActionResult {
   const c = state.combat;
   if (!c || c.phase !== "play") return { ok: false };
+  // 角色钩子：玩家回合结束（在切敌方回合之前）
+  const ctx = charCtx(state);
+  if (ctx) charDef(state).hooks.onTurnEnd?.(ctx);
   startEnemyTurn(state);
   return { ok: true };
 }
 
 // ---- 伤害结算 ----
 
-/** 对敌方造成伤害：先扣护盾（破盾量 → 斗志），剩余扣 HP */
-function damageEnemy(state: SoloState, dmg: number, pen = 0): void {
+/**
+ * 直接扣敌方 HP：无视护盾、不触发 onShieldBroken。
+ * 用于放电 / 盾击 / 感电结算 / 荆棘反弹。
+ */
+function damageEnemyDirect(state: SoloState, dmg: number, source: string): void {
+  const c = state.combat!;
+  if (c.phase === "won" || dmg <= 0) return;
+  const hpBefore = c.enemyHp;
+  c.enemyHp = Math.max(0, c.enemyHp - dmg);
+  state.devLog.debug(LOG_TYPE.SOLO_DAMAGE, `无视护盾伤害：${source}`, {
+    source,
+    dmg,
+    enemyHpBefore: hpBefore,
+    enemyHp: c.enemyHp,
+    enemyShield: c.enemyShield,
+  });
+}
+
+/** 玩家获得护盾（经角色钩子 modifyShieldGain 修正；向下取整、负数归零） */
+function gainShield(state: SoloState, amount: number): void {
+  const c = state.combat!;
+  if (amount <= 0) return;
+  let gain = amount;
+  const ctx = charCtx(state);
+  if (ctx) {
+    const patched = charDef(state).hooks.modifyShieldGain?.(ctx, amount);
+    if (typeof patched === "number" && Number.isFinite(patched)) gain = patched;
+  }
+  gain = Math.max(0, Math.floor(gain));
+  if (gain === 0) return;
+  c.playerShield += gain;
+  state.devLog.debug(LOG_TYPE.SOLO_DAMAGE, "获得护盾", {
+    amount,
+    gain,
+    playerShield: c.playerShield,
+  });
+}
+
+/** 过载自伤：不致死（最低留 1 HP） */
+function selfDamage(state: SoloState, amount: number): void {
+  if (amount <= 0) return;
+  const before = state.player.hp;
+  state.player.hp = Math.max(1, state.player.hp - amount);
+  state.player.hp = Math.min(before, state.player.hp);
+  state.devLog.debug(LOG_TYPE.SOLO_DAMAGE, "过载自伤", {
+    amount,
+    hpBefore: before,
+    playerHp: state.player.hp,
+  });
+}
+
+/**
+ * 对敌方造成伤害：先扣护盾（破盾量 → 斗志），剩余扣 HP。
+ * ignoreShield = true 时直接扣 HP（不减盾、不触发破盾钩子）。
+ */
+function damageEnemy(
+  state: SoloState,
+  dmg: number,
+  pen = 0,
+  ignoreShield = false,
+): void {
   const c = state.combat!;
   if (c.phase === "won") return;
+  if (ignoreShield) {
+    damageEnemyDirect(state, dmg, "无视护盾卡");
+    return;
+  }
   let d = dmg;
   // 破甲：穿透 pen 点护盾（直接伤 HP）
   const penDmg = Math.min(d, pen);
@@ -356,8 +640,11 @@ function damageEnemy(state: SoloState, dmg: number, pen = 0): void {
   const shieldDmg = Math.min(c.enemyShield, d);
   c.enemyShield -= shieldDmg;
   d -= shieldDmg;
-  // 斗志：对护盾造成伤害 → 玛薇卡斗志 += 破盾量
-  if (shieldDmg > 0) c.fightingSpirit += shieldDmg;
+  // 角色钩子：打掉敌方护盾 → 把实际破盾量交给角色（玛薇卡：斗志 += 破盾量）
+  if (shieldDmg > 0) {
+    const ctx = charCtx(state);
+    if (ctx) charDef(state).hooks.onShieldBroken?.(ctx, shieldDmg);
+  }
   // 剩余扣 HP
   c.enemyHp -= d;
   if (c.enemyHp < 0) c.enemyHp = 0;
@@ -369,7 +656,7 @@ function damageEnemy(state: SoloState, dmg: number, pen = 0): void {
     hpDmg: d + penDmg,
     enemyHp: c.enemyHp,
     spiritGain: shieldDmg,
-    spirit: c.fightingSpirit,
+    spirit: c.charState.spirit ?? 0,
   });
 }
 
@@ -381,7 +668,7 @@ function healSelf(state: SoloState, amount: number, count: number): void {
   );
 }
 
-/** 对玩家造成伤害（敌方攻击）：先扣玩家护盾，首领破盾攒斗志 */
+/** 对玩家造成伤害（敌方攻击）：先扣玩家护盾，首领破盾攒斗志；荆棘 / 雷铠按「受击」触发 */
 function damagePlayer(state: SoloState, dmg: number): void {
   const c = state.combat!;
   if (c.phase === "lost") return;
@@ -389,9 +676,24 @@ function damagePlayer(state: SoloState, dmg: number): void {
   const shieldDmg = Math.min(c.playerShield, d);
   c.playerShield -= shieldDmg;
   d -= shieldDmg;
-  // 首领斗志：破玩家盾攒斗志
-  if (shieldDmg > 0 && c.enemyBuff === "fightingSpirit") {
+  // 首领斗志：破玩家盾攒敌方斗志
+  if (shieldDmg > 0 && c.enemyBuff?.kind === "spirit") {
     c.enemySpirit += shieldDmg;
+  }
+  // 雷铠：本回合每次受击（护盾吸收也算受击），敌方感电 +N
+  if (dmg > 0 && c.shockOnHit > 0) {
+    c.enemyShock += c.shockOnHit;
+  }
+  // 角色钩子：致死伤害先问 onPlayerLethal，返回 true 则免死并跳过扣血
+  if (d > 0) {
+    const ctx = charCtx(state);
+    if (
+      ctx &&
+      state.player.hp - d <= 0 &&
+      charDef(state).hooks.onPlayerLethal?.(ctx) === true
+    ) {
+      d = 0;
+    }
   }
   state.player.hp -= d;
   if (state.player.hp < 0) state.player.hp = 0;
@@ -403,6 +705,45 @@ function damagePlayer(state: SoloState, dmg: number): void {
     hpDmg: d,
     playerHp: state.player.hp,
     enemySpirit: c.enemySpirit,
+    enemyShock: c.enemyShock,
+  });
+  if (state.player.hp <= 0) {
+    endCombat(state, "lost");
+    return; // 已败：荆棘不再反弹
+  }
+  // 荆棘：受击后反弹给敌方（无视护盾），可能反杀
+  if (dmg > 0 && c.playerThorns > 0) {
+    damageEnemyDirect(state, c.playerThorns, "荆棘");
+    checkVictory(state);
+  }
+}
+
+/**
+ * 直接扣玩家 HP（敌方 BUFF 反弹用）：不吃玩家护盾，也不触发玩家荆棘 / 雷铠
+ * （这两者只响应「敌方攻击」）。可能致死 → endCombat(lost)。
+ */
+function damagePlayerDirect(state: SoloState, dmg: number, source: string): void {
+  const c = state.combat!;
+  if (c.phase === "lost" || c.phase === "won" || dmg <= 0) return;
+  let d = dmg;
+  // 角色钩子：致死伤害先问 onPlayerLethal（与普通受击一致）
+  const ctx = charCtx(state);
+  if (
+    ctx &&
+    state.player.hp - d <= 0 &&
+    charDef(state).hooks.onPlayerLethal?.(ctx) === true
+  ) {
+    d = 0;
+  }
+  state.player.hp -= d;
+  if (state.player.hp < 0) state.player.hp = 0;
+  if (d > 0) recordSoloSound(state, "hit");
+  state.devLog.debug(LOG_TYPE.SOLO_DAMAGE, `${source}：${c.enemyName} -${dmg}`, {
+    source,
+    dmg,
+    hpDmg: d,
+    playerHp: state.player.hp,
+    playerShield: c.playerShield,
   });
   if (state.player.hp <= 0) endCombat(state, "lost");
 }
@@ -465,11 +806,14 @@ export function enemyAnnounce(state: SoloState): SoloEnemyAnnounce {
   }
 
   // 所有可出的牌（攻击+防御，纯随机均匀选取）
+  // base === undefined 的纯效果卡（放电 / 死守等）依赖玩家侧状态，敌方不出：
+  // 既不浪费回合，也避免结算读到 undefined 变成 NaN。
   const playable = Object.keys(c.enemyHand).filter((id) => {
     const card = SOLO_CARDS[id];
     return (
       card &&
       card.type !== "utility" &&
+      card.base !== undefined &&
       c.enemyHand[id] > 0 &&
       card.cost <= c.enemyActionPoints
     );
@@ -510,22 +854,28 @@ export function enemyResolve(state: SoloState): void {
   addToAgg(c.enemyGrave, cardId, count);
   pushPlayedQueue(c, cardId, count, "enemy"); // 记录到最近打出队列（敌方，黄色）
 
+  // 章节缩放：dmgBonus 叠加到敌方每段伤害（hpMul 已在 startCombat 应用）
+  const chapterDmgBonus = getChapterScale(state.chapter).dmgBonus;
   state.devLog.debug(LOG_TYPE.SOLO_ENEMY_TURN, `敌方打出 ${card.name}×${count}`, {
     dmg: card.base,
+    dmgBonus: chapterDmgBonus,
     count,
     actionPointsLeft: c.enemyActionPoints,
     spentTotal: c.enemySpent,
   });
 
   if (card.type === "physical" || card.type === "magic") {
-    const dmg = card.base!; // 敌方无属性修正，强度靠数值+牌组
+    // base ?? 0：兜底旧档 / 脏手牌里的无 base 卡，绝不让 undefined 进运算
+    const dmg = (card.base ?? 0) + chapterDmgBonus; // 敌方无属性修正，强度靠数值+牌组+章节加成
     const hits = card.hits || 1;
     for (let i = 0; i < count * hits; i++) {
-      damagePlayer(state, dmg);
-      if ((c.phase as SoloPhase) === "lost") break;
+      // 狂怒：敌方 HP 低于一半后每段伤害 +value（与章节 dmgBonus 叠加）
+      damagePlayer(state, dmg + enemyEnrageBonus(c));
+      // 玩家死亡 / 荆棘反杀都会切终态，终止剩余段数
+      if ((c.phase as SoloPhase) === "lost" || (c.phase as SoloPhase) === "won") break;
     }
   } else if (card.type === "defense") {
-    let shield = card.base!;
+    let shield = card.base ?? 0; // 同上：无 base 的纯效果防御卡按 0 盾兜底
     if (c.enemyNextShieldPen > 0) shield = Math.max(0, shield - c.enemyNextShieldPen);
     c.enemyShield += shield * count;
   }
@@ -536,10 +886,27 @@ export function enemyResolve(state: SoloState): void {
   }
 }
 
-/** 敌方回合结束：回合推进、平局判定、回玩家回合 */
+/** 敌方回合结束：感电结算 → 回合推进 → 平局判定 → 回玩家回合 */
 function finishEnemyTurn(state: SoloState): void {
   const c = state.combat!;
   c.enemyPendingPlay = null;
+  // 感电结算（敌方回合结束时）：敌方受到 enemyShock 点伤害（不经过护盾，直接扣 HP），
+  // 随后层数 -1；结算时调用角色钩子 onShockTick（麻痹等）。
+  if (c.enemyShock > 0) {
+    const layers = c.enemyShock;
+    const ctx = charCtx(state);
+    if (ctx) charDef(state).hooks.onShockTick?.(ctx, layers);
+    damageEnemyDirect(state, layers, "感电");
+    c.enemyShock = Math.max(0, layers - 1);
+    state.devLog.debug(LOG_TYPE.SOLO_DAMAGE, "感电结算", {
+      layers,
+      dmg: layers,
+      enemyShockLeft: c.enemyShock,
+      enemyHp: c.enemyHp,
+    });
+    checkVictory(state);
+    if ((c.phase as SoloPhase) === "won" || (c.phase as SoloPhase) === "lost") return;
+  }
   c.round += 1;
   if (c.round >= SOLO_CONST.TURN_LIMIT) {
     // 平局：HP 比例高者胜，相同玩家败
@@ -578,7 +945,7 @@ function endCombat(state: SoloState, result: "won" | "lost"): void {
       attrPoint: reward.attrPoint || 0,
       roundUsed: c.round,
       playerHp: state.player.hp,
-      spirit: c.fightingSpirit,
+      spirit: c.charState.spirit ?? 0,
       level: state.player.level,
     });
   } else {
@@ -592,6 +959,9 @@ function endCombat(state: SoloState, result: "won" | "lost"): void {
       enemyHp: c.enemyHp,
     });
   }
+  // 角色钩子：战斗结束（奖励/失败已结算完毕）
+  const ctx = charCtx(state);
+  if (ctx) charDef(state).hooks.onCombatEnd?.(ctx, result === "won");
 }
 
 /** 战斗胜利后领取卡牌候选（3 选 1）。推进节点由控制器完成（goNext） */
@@ -605,8 +975,11 @@ export function claimCardReward(state: SoloState, cardId: string): SoloActionRes
     state.player.pendingAttrPoints += c.lastReward.attrPoint;
   }
   c.lastReward.claimedCard = cardId; // 保留奖励信息供 UI 显示，标记已领
-  // 通关判定：当前节点是最后一节点（首领）
-  if (state.nodeIndex >= state.mapNodes.length - 1) {
+  // 通关判定：当前章最后一个节点 + 已是最后一章（章间推进由 advanceNode 处理）
+  if (
+    state.nodeIndex >= state.mapNodes.length - 1 &&
+    state.chapter >= SOLO_CHAPTERS.length
+  ) {
     state.victory = true;
     state.gameOver = true;
   }

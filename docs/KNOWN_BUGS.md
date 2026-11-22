@@ -29,6 +29,12 @@
 | KB-22 | 联赛劣势补给只抽 `diff` 张却给每名英雄复制一份，同一张牌变多 | ✅ 已修 | 按 `diff × 存活人数` 抽牌并逐人分配；回归 `modes/league.test.ts` ›「劣势补给按人头抽牌，不复制同一张牌」 |
 | KB-23 | 小组对手角色数组 `_groupOpponentChars` 用 `groupMatches` 下标查，赛程顺序一改就错位 | ✅ 已修 | 新增 `getPlayerMatchOrdinal`，按「玩家第 N 场」取；回归 `worldCup.test.ts` ›「不依赖 groupMatches 下标…」 |
 | KB-24 | 世界杯存档写圣遗物 ID 时按 `characterId` 找人，双方同角色会取到同一人 | ✅ 已修 | `WorldCupShell` 改用 `playerUid/opponentUid`；UI 层无组件测试，已 typecheck/build + 同角色命名用例覆盖身份口径 |
+| KB-25 | 单机「治愈」同时造成伤害与回血（旧代码 magic 类型一律走伤害分支） | ✅ 已修 | `playCard` 中 `heal` 且无 `hits` 只回血不伤敌；回归 `soloCards.test.ts` ›「治愈：只回血，不对敌方造成伤害」 |
+| KB-26 | 冰锥 + 霜环同回合降敌方行动力互相覆盖（后打的覆盖先打的） | ✅ 已修 | `actionDrain` 改累加；回归 `soloCards.test.ts` ›「冰锥 + 霜环：同回合降行动力叠加（不是覆盖）」 |
+| KB-27 | 敌人牌组含纯效果卡（放电 / 死守 / 铸盾术）时，敌方结算读到 `base` 为 `undefined` → 伤害/护盾变 `NaN` | ✅ 已修 | 敌方 AI 只出有 `base` 的卡（`enemyAnnounce` 过滤）、`enemyResolve` 用 `base ?? 0` 兜底、12 个牌组重排为只含有 base 的卡；回归 `soloEnemies.test.ts` 2 条 |
+| KB-28 | 事件结算直接写 `SOLO_EVENTS` 单例，`dead` / `gainedCard` / `removedCard` 跨局泄漏到后续事件 | ✅ 已修 | 结果只写 `outcome`，不改事件定义；回归 `soloEvents.test.ts` |
+| KB-29 | 旧档占位敌人 key（`normal/elite/boss`）与字符串 BUFF 读档后奖励结算抛错 | ✅ 已修 | `deserializeSolo` 迁移 key/BUFF，`awardBattleReward` 未知敌人按普通档兜底；回归 `soloChapters.test.ts` ›「旧档（占位敌人 key / 字符串 BUFF）…」 |
+| KB-30 | 升级 / 分配属性点时 `maxHp` 丢掉角色插件的 `maxHpMod` | ✅ 已修 | `gainExp` / `applyAttrPoints` 统一走 `maxHpOf`；回归 `soloCharacters.test.ts` ›「带 maxHpMod 的角色…」 |
 
 ## v3.5 修复与新增（2026-10）
 

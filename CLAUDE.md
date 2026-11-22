@@ -154,7 +154,7 @@ npm run tauri:dev    # Tauri 桌面开发（前置：可用 Rust 工具链 + car
 > 源码为 TypeScript。约定见 [docs/ts-migration.md](docs/ts-migration.md)：类型导入必须 `import type`，import 一律保留 `.js` 后缀，禁止裸 `any`。
 > **注意：** 文中所有 `xxx.js` 是 import specifier 的写法，磁盘上的文件实体是 `xxx.ts`。
 
-**基线（2026-11）：** `npm run test` = 29 文件 / 329 用例全绿（vitest Duration < 2s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
+**基线（2026-11）：** `npm run test` = 36 文件 / 466 用例全绿（vitest Duration < 3s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
 
 ---
 
@@ -254,7 +254,8 @@ PR 以及 gh CLI 会导致用户 GitHub 账户封禁，禁止使用。
 | 世界杯 | `gameMode='worldcup'` + `wcStarted` | `worldCup.ts` + `modes/match.ts` + `modes/worldcup.ts` | 单组 A、4 队 6 场 → R16/QF/SF/Final；常规 90 回合 + 加时 30；点球先得 5 分、每方抽 2 张；PIXI；`dead13_save` |
 | 联赛 | `gameMode='league'` + `leagueStarted` | `league.ts` + `leagueConstants.ts` + `modes/league.ts` | 10 队 18 轮，tier 1–3；3v3 名次积分 6→1；每场 30 回合、4 回合和平期；围攻 + 劣势补给；对局 PIXI（外围 DOM）；`dead13_save` |
 | 3v3 团战 | `gameMode='brawl'` | `modes/brawl.ts` + `core/units.ts` | 6 英雄 + 每队 5 塔（10 HP，按 1→5 拆）；前 4 回合和平期；每队 Ban 2 + Pick 3（合计 4 ban / 6 pick，15 角色池）；阵亡 5 回合复活；60 回合判定；DOM；`dead13_save` |
-| 单机爬塔 | `gameMode='solo'` | `solo/logic/` | 1 章 7 节点；抽 3 选 2；13 张技能卡；固定玛薇卡；DOM；存档 `dead13_solo_save` |
+| 单机 · 纯净模式 | `gameMode='solo'` | `solo/logic/` | 3 章 26 节点（9/9/8）；5 角色 / 4 流派；37 张技能卡；12 敌人 / 12 事件；死亡整局重开；DOM；存档 `dead13_solo_save` |
+| 单机 · 剧情模式 | 同上（子模式入口） | 待实现 | 奥比斯双线；章末检查点；3 章约 34 节点 + 演出/首领对话/线索卡 |
 | 骰子战争 | `gameMode='dicewar'` | `diceWar.ts` + `diceWarCommentator.ts` | 16 人淘汰；每局 30 轮、每 10 轮一段；**双赛制**：经典世锦赛（决赛 BO7）/ 登神长阶（BO1/BO5/BO11/BO19）；DOM；`dead13_dicewar_save` |
 
 > **存档：** 经典/世界杯/团战按 payload 的 `gameMode`（`normal`/`worldcup`/`brawl`）分流；**联赛是 `gameMode:'football'` + `footballSubMode:'league'`**。四种共用 `dead13_save` 一个槽；单机、骰子各自独立键。同一时刻只能存一个。
@@ -311,7 +312,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 
 | 工具 | 用途 |
 | --- | --- |
-| `npm run test` | 329 用例 / 29 文件（含 guard + 差分回放） |
+| `npm run test` | 466 用例 / 36 文件（含 guard + 差分回放 + 单机 8 组） |
 | `window.__PIXI_APP__` | 浏览器控制台访问 PIXI Application 内部状态 |
 | `[game]` 日志 | 结构化 JSON；`window.__GAME_LOG_LEVEL__` 动态调级；事件表见 [classic-refactor-plan.md](docs/classic-refactor-plan.md) §16 |
 | `npm run build` | CI/发布前必须过；postbuild 负责内联与图片复制 |

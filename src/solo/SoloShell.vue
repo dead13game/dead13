@@ -1,9 +1,62 @@
 <template>
   <div class="solo-shell">
+    <!-- ═══ 入口：子模式选择 ═══ -->
+    <section v-if="entryStage === 'mode'" class="solo-entry">
+      <h2 class="entry-title">单机模式</h2>
+      <p class="entry-sub">技能卡肉鸽 · 章节爬塔</p>
+      <div class="entry-modes">
+        <button class="mode-card mode-card--pure" @click="solo.showCharacterSelect()">
+          <span class="mode-card__name">🧭 纯净模式</span>
+          <span class="mode-card__desc">三章爬塔 · 抽卡构筑</span>
+        </button>
+        <button class="mode-card mode-card--story" disabled>
+          <span class="mode-card__name">📖 剧情模式</span>
+          <span class="mode-card__desc">敬请期待</span>
+        </button>
+      </div>
+      <div class="entry-actions">
+        <button
+          v-if="entryHasSave"
+          class="solo-btn solo-btn--primary"
+          @click="continueSave"
+        >
+          📂 继续上次
+        </button>
+        <button class="solo-btn solo-btn--ghost" @click="goMenu">🏠 返回主菜单</button>
+      </div>
+      <p v-if="entryMsg" class="entry-msg">{{ entryMsg }}</p>
+    </section>
+
+    <!-- ═══ 入口：角色选择 ═══ -->
+    <section v-else-if="entryStage === 'chars'" class="solo-char-select">
+      <h2 class="entry-title">选择角色</h2>
+      <p class="entry-sub">每名角色有独立初始卡组与战斗机制</p>
+      <div class="char-grid">
+        <article v-for="id in SOLO_CHAR_IDS" :key="id" class="char-card">
+          <h3 class="char-name">
+            {{ characterName(id) }}<span class="char-title">{{ characterTitle(id) }}</span>
+          </h3>
+          <p class="char-school">本命流派：{{ charMeta(id).school }}</p>
+          <p class="char-blurb">{{ charMeta(id).blurb }}</p>
+          <div class="char-deck">
+            <b>初始卡组</b>
+            <span v-for="entry in charDeck(id)" :key="entry.cardId" class="deck-chip">
+              {{ cardName(entry.cardId) }}×{{ entry.count }}
+            </span>
+          </div>
+          <button class="solo-btn solo-btn--primary" @click="startRun(id)">开始</button>
+        </article>
+      </div>
+      <div class="entry-actions">
+        <button class="solo-btn solo-btn--ghost" @click="solo.backToEntry()">↩ 返回</button>
+      </div>
+    </section>
+
+    <template v-else>
     <!-- 顶部玩家状态栏 -->
     <div class="solo-hud">
       <div class="hud-left">
-        <span class="hud-name">⚔️ {{ player.charId === 6 ? "玛薇卡" : "角色" }}</span>
+        <span class="hud-name">⚔️ {{ characterName(player.charId) }}</span>
         <span class="hud-hp">
           HP {{ player.hp }}/{{ player.maxHp }}
           <b v-if="combat?.playerShield">🛡{{ combat.playerShield }}</b>
@@ -24,16 +77,23 @@
         </span>
       </div>
       <div class="hud-right">
+        <span class="hud-chapter">
+          第 {{ soloState.chapter }} / 3 章 · {{ chapterTitle }}
+        </span>
         <span class="hud-lv">Lv.{{ player.level }}</span>
         <span class="hud-attrs">
           力{{ player.attrs.str }} 法{{ player.attrs.mag }} 防{{ player.attrs.def }}
         </span>
-        <span v-if="combat" class="hud-spirit">🔥斗志 {{ combat.fightingSpirit }}</span>
         <span class="hud-node">第 {{ soloState.nodeIndex + 1 }}/{{ soloState.mapNodes.length }} 节点</span>
         <button class="solo-btn solo-btn--small hud-save" @click="saveAndQuit">
           💾 保存并退出
         </button>
       </div>
+    </div>
+
+    <!-- 换章提示（1.5s 淡出） -->
+    <div v-if="chapterFlash" :key="chapterFlash.key" class="chapter-flash">
+      {{ chapterFlash.text }}
     </div>
 
     <!-- 属性点分配 -->
@@ -75,17 +135,22 @@
 
     <!-- ═══ 战斗 ═══ -->
     <section v-else-if="uiMode === 'battle'" class="solo-battle">
+      <!-- 角色机制状态条（按当前角色显示，无机制不渲染） -->
+      <div v-if="mechanicStatus" class="char-mechanic">🧩 {{ mechanicStatus }}</div>
       <!-- 敌方信息 -->
       <div class="enemy-panel">
         <div class="enemy-avatar">{{ enemyEmoji(combat.enemyKey) }}</div>
-        <div class="enemy-name">{{ combat.enemyName }}</div>
+        <div class="enemy-name">
+          {{ combat.enemyName }}
+          <span v-if="enemyBuffLabel" class="enemy-buff">{{ enemyBuffLabel }}</span>
+        </div>
         <div class="enemy-hp">
           <div class="hp-bar">
             <div class="hp-fill" :style="{ width: (combat.enemyHp / combat.enemyMaxHp) * 100 + '%' }"></div>
           </div>
           HP {{ combat.enemyHp }}/{{ combat.enemyMaxHp }}
           <b v-if="combat.enemyShield">🛡{{ combat.enemyShield }}</b>
-          <span v-if="combat.enemyBuff === 'fightingSpirit'" class="enemy-spirit">🔥{{ combat.enemySpirit }}</span>
+          <span v-if="combat.enemyBuff?.kind === 'spirit'" class="enemy-spirit">🔥{{ combat.enemySpirit }}</span>
           <span v-if="enemyHpFlash" :key="enemyHpFlash.key" class="enemy-hp-flash">-{{ enemyHpFlash.dmg }}</span>
         </div>
         <!-- 敌方资源面板：行动力/抽牌数/牌堆 -->
@@ -106,7 +171,7 @@
             :class="{ 'enemy-card--pending': combat.enemyPendingPlay?.cardId === id }"
           >
             <div class="card-name">{{ cardName(id) }}</div>
-            <div class="card-cost">⚡{{ cardCost(id) }}</div>
+            <div class="card-cost">⚡{{ cardCostLabel(id) }}</div>
             <div class="card-count">×{{ cnt }}</div>
           </div>
         </div>
@@ -183,7 +248,7 @@
             @click="onPickCard(id)"
           >
             <div class="card-name">{{ cardName(id) }}</div>
-            <div class="card-cost">⚡{{ cardCost(id) }}</div>
+            <div class="card-cost">⚡{{ cardCostLabel(id) }}</div>
             <div class="card-count">×{{ cnt }}</div>
           </div>
           <p v-if="Object.keys(combat.playerHand).length === 0" class="empty-hand">手牌为空</p>
@@ -283,7 +348,7 @@
             @click="claim(id)"
           >
             <div class="card-name">{{ cardName(id) }}</div>
-            <div class="card-cost">⚡{{ cardCost(id) }}</div>
+            <div class="card-cost">⚡{{ cardCostLabel(id) }}</div>
             <div class="card-desc">{{ cardDesc(id) }}</div>
           </button>
         </div>
@@ -301,7 +366,7 @@
           ➡️ 前往下一节点（{{ nextNodeLabel }}）
         </button>
       </div>
-      <!-- 选项 -->
+      <!-- 选项：检定项不显示 DC，只显示「需 N 点以上」+ 成功率 -->
       <div v-else class="event-options">
         <button
           v-for="(opt, i) in eventData?.options"
@@ -309,7 +374,10 @@
           class="solo-btn solo-btn--option"
           @click="resolveEvent(i)"
         >
-          {{ opt.text }}
+          <span class="event-opt-text">{{ opt.text }}</span>
+          <span v-if="opt.type === 'check'" class="event-opt-check" style="opacity: 0.75">
+            · {{ optHint(opt) }}（成功率 {{ optRate(opt) }}）
+          </span>
         </button>
       </div>
     </section>
@@ -327,7 +395,7 @@
             @click="buyCard(id)"
           >
             <span class="card-name">{{ cardName(id) }}</span>
-            <span class="card-cost">⚡{{ cardCost(id) }}</span>
+            <span class="card-cost">⚡{{ cardCostLabel(id) }}</span>
             <span class="card-price">{{ shopBuyPrice(id) }}💰</span>
           </button>
         </div>
@@ -389,29 +457,47 @@
     <!-- ═══ 结算 ═══ -->
     <section v-else-if="uiMode === 'gameover'" class="solo-gameover">
       <h2 class="panel-title" :class="soloState.victory ? 'title-win' : 'title-lose'">
-        {{ soloState.victory ? "🏆 通关！" : "💀 游戏结束" }}
+        {{ soloState.victory ? "🏆 通关" : "💀 游戏结束" }}
       </h2>
+      <p v-if="soloState.victory" class="gameover-sub">3 章全部通过</p>
       <p>等级 {{ player.level }} · 金币 {{ player.gold }} · 牌库 {{ deckTotal }} 张</p>
       <div class="gameover-actions">
-        <button class="solo-btn solo-btn--primary" @click="restart">🔄 再来一局</button>
+        <button class="solo-btn solo-btn--primary" @click="restart">
+          {{ soloState.victory ? "🔄 再来一局" : "🔄 重新开始" }}
+        </button>
         <button class="solo-btn solo-btn--ghost" @click="goMenu">🏠 返回主菜单</button>
       </div>
     </section>
 
     <!-- 开发日志（钱袋连点 3 下打开） -->
     <DevLogPanel ref="devLogRef" :entries="soloState.devLog.entries" />
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from "vue";
 import type { ComputedRef } from "vue";
-import { SOLO_CARDS, SOLO_ENEMIES, SHOP_PRICE, CARD_RARITY, DEFAULT_CHAR_ID, NODE_META } from "./logic/soloConstants.js";
+import {
+  SOLO_CARDS,
+  SOLO_ENEMIES,
+  SHOP_PRICE,
+  CARD_RARITY,
+  NODE_META,
+  SOLO_CHAR_IDS,
+  SOLO_CHARACTERS,
+  SOLO_CHAPTERS,
+} from "./logic/soloConstants.js";
+import { describeSoloCard, soloCardCostLabel } from "./logic/soloCards.js";
+import { getSoloCharMeta, soloMechanicStatus } from "./logic/soloCharMeta.js";
+import type { SoloCharMeta } from "./logic/soloCharMeta.js";
 import { rollCardCandidates, shopCatalog } from "./logic/solo.js";
-import { SOLO_EVENTS } from "./logic/soloEvents.js";
+import { SOLO_EVENTS, checkHint, checkSuccessRate } from "./logic/soloEvents.js";
 import type {
-  SoloCheckResult,
   SoloCombatState,
+  SoloEnemyBuff,
+  SoloEventDef,
+  SoloEventOption,
   SoloMapNode,
   SoloPlayedCard,
   SoloState,
@@ -453,6 +539,84 @@ const soloState = solo.soloState;
 const eventResult = solo.eventResult;
 const rewardClaimed = solo.rewardClaimed;
 
+// ---- 入口：子模式 / 角色选择 ----
+const entryStage = solo.entryStage;
+const entryHasSave = ref<boolean>(solo.hasSoloSave());
+const entryMsg = ref<string>("");
+
+/** 入口「继续上次」：沿用控制器现有读档（成功后 entryStage 由控制器切到 none） */
+function continueSave(): void {
+  if (solo.loadSolo()) {
+    entryMsg.value = "";
+    return;
+  }
+  entryMsg.value = "存档读取失败，请重新开始";
+}
+
+/** 角色选择「开始」：按所选角色建局 */
+function startRun(charId: number): void {
+  solo.initSolo(charId);
+}
+
+/** 角色显示名（未注册 id 兜底，避免旧档显示空白） */
+function characterName(id: number): string {
+  return SOLO_CHARACTERS[id]?.name ?? `角色 ${id}`;
+}
+function characterTitle(id: number): string {
+  return SOLO_CHARACTERS[id]?.title ?? "";
+}
+/** 本命流派 + 机制一句话（未登记角色回落到 title） */
+function charMeta(id: number): SoloCharMeta {
+  return getSoloCharMeta(id, SOLO_CHARACTERS[id]?.title ?? "");
+}
+/** 初始卡组（卡名 × 数量） */
+function charDeck(id: number): Array<{ cardId: string; count: number }> {
+  const deck = SOLO_CHARACTERS[id]?.startDeck ?? {};
+  return Object.entries(deck).map(([cardId, count]) => ({ cardId, count }));
+}
+
+// ---- 章节条 / 换章提示 ----
+const chapterTitle = computed<string>(
+  () => SOLO_CHAPTERS[soloState.chapter - 1]?.title ?? soloState.chapterTitle,
+);
+const chapterFlash = ref<{ text: string; key: number } | null>(null);
+watch(
+  () => soloState.chapter,
+  (now, prev) => {
+    if (now <= prev) return; // 开局第 1 章 / 重开回退不闪，只在推进时提示
+    const key = Date.now();
+    chapterFlash.value = { text: `⚡ 进入第 ${now} 章`, key };
+    setTimeout(() => {
+      if (chapterFlash.value?.key === key) chapterFlash.value = null;
+    }, 1500);
+  },
+);
+
+// ---- 战斗内：角色机制状态条 + 敌方 BUFF 徽标 ----
+const mechanicStatus = computed<string>(() => {
+  const c = combat.value;
+  if (!c) return "";
+  return soloMechanicStatus(player.value.charId, c) ?? "";
+});
+
+/** 敌方 BUFF 徽标文案（null 不显示，由调用方 v-if 控制） */
+function enemyBuffBadge(buff: SoloEnemyBuff): string {
+  switch (buff.kind) {
+    case "spirit":
+      return "斗志";
+    case "thorns":
+      return `荆棘 ${buff.value}`;
+    case "shieldUp":
+      return `开局护盾 ${buff.value}`;
+    case "enrage":
+      return `狂暴 ${buff.value}`;
+  }
+}
+const enemyBuffLabel = computed<string>(() => {
+  const buff = combat.value?.enemyBuff;
+  return buff ? enemyBuffBadge(buff) : "";
+});
+
 // 音效桥接：监听 soloState.soundQueue → SoundManager 播放
 // 放在 setup 顶层（组件作用域内），卸载时 watch 自动清理，避免重复叠加；
 // 必须在 soloState 定义之后（否则 TDZ 报错）
@@ -473,16 +637,22 @@ const eventResultText = computed<string>(() => {
   if (r.outcome?.note) parts.push(r.outcome.note);
   if (r.outcome?.gold) parts.push(`金币 ${r.outcome.gold > 0 ? "+" : ""}${r.outcome.gold}`);
   if (r.outcome?.hp) parts.push(`HP ${r.outcome.hp > 0 ? "+" : ""}${r.outcome.hp}`);
-  if (r.outcome?.gainedCard) parts.push(`获得卡牌「${cardName(r.outcome.gainedCard)}」`);
+  if (r.outcome?.healFull) parts.push("HP 回满");
+  if (r.outcome?.attrPoint) parts.push(`属性点 +${r.outcome.attrPoint}`);
+  if (r.outcome?.gainedCard) parts.push(`获得卡牌「${gainedCardNames(r.outcome.gainedCard)}」`);
   if (r.outcome?.removedCard) parts.push(`失去卡牌「${cardName(r.outcome.removedCard)}」`);
-  if (r.check && !r.check.success) {
-    // 历史实现从 check 上读 dc（SoloCheckResult 未声明该字段、运行时也不存在），
-    // 迁移时保持文案原样，仅对该旧字段做一次显式收窄读取
-    const legacy = r.check as SoloCheckResult & { dc?: number };
-    parts.push(`（检定失败：${r.check.total} vs DC${legacy.dc}）`);
-  }
+  if (r.check && !r.check.success) parts.push(`（检定失败：总点数 ${r.check.total}）`);
   return parts.join("，") || "事件完成";
 });
+
+/** 多张卡片的 gainedCard 用逗号拼接，展示时拆成卡名 */
+function gainedCardNames(ids: string): string {
+  return ids
+    .split(",")
+    .filter((id) => id)
+    .map(cardName)
+    .join("、");
+}
 
 // 已领卡牌名
 const lastClaimedCard = computed<string>(() => {
@@ -494,7 +664,7 @@ const lastClaimedCard = computed<string>(() => {
 const selectedPlayed = ref<SoloPlayedCard | null>(null);
 // 手牌详情弹层（点「📖 详情」查看）
 const viewingCard = ref<string | null>(null);
-/** 完整卡牌效果描述（详情弹层用） */
+/** 完整卡牌效果描述（详情弹层用）：类型 + 费用标签 + 全部效果 */
 function cardFullDesc(id: string): string {
   const c = SOLO_CARDS[id];
   if (!c) return "";
@@ -504,18 +674,7 @@ function cardFullDesc(id: string): string {
     defense: "防御",
     utility: "功能",
   }[c.type];
-  const parts: string[] = [`【${typeName}】`, `行动力 ${c.cost}`];
-  if (c.hits) parts.push(`${c.base} 伤害×${c.hits} 段 + 力量修正`);
-  else if (c.type === "physical") parts.push(`${c.base} 伤害 + 力量修正`);
-  else if (c.type === "magic" && c.heal) parts.push(`回复 ${c.base} HP + 法力修正`);
-  else if (c.type === "magic") parts.push(`${c.base} 效果 + 法力修正`);
-  else if (c.type === "defense") parts.push(`获得 ${c.base} 护盾 + 防御修正`);
-  if (c.armorPen) parts.push(`穿透 ${c.armorPen} 护盾`);
-  if (c.actionDrain) parts.push(`目标下回合行动力 -${c.actionDrain}`);
-  if (c.actionRefund) parts.push(`回复 ${c.actionRefund} 行动力`);
-  if (c.fightingSpirit) parts.push(`斗志 +${c.fightingSpirit}`);
-  if (c.drawBonus) parts.push(`补抽 ${c.drawBonus} 张`);
-  return parts.join(" · ");
+  return `【${typeName}】 · 行动力 ${soloCardCostLabel(c)} · ${describeSoloCard(c)}`;
 }
 
 /** 伤害飘字（敌方攻击时 -X 红，治疗 +X 绿） */
@@ -554,10 +713,11 @@ watch(
   },
 );
 
-// 敌人头像 emoji（按敌人类型）
+// 敌人头像 emoji（按敌人 key 查强度档次）
 const ENEMY_EMOJIS: Record<string, string> = { normal: "👺", elite: "😈", boss: "👹" };
 function enemyEmoji(key: string): string {
-  return ENEMY_EMOJIS[key] || "👹";
+  const kind = SOLO_ENEMIES[key]?.kind;
+  return (kind && ENEMY_EMOJIS[kind]) || "👹";
 }
 
 // 扑克选择（选 2 张 → 预览 → 确认）
@@ -590,7 +750,7 @@ const pokerPreview = computed(() => {
   // 3 张里选 2 张，剩余那张必然是抽牌数
   const drawIdx = [0, 1, 2].find((i) => !selectedActs.value.includes(i)) ?? 0;
   const base = poker[a].value + poker[b].value;
-  const spiritBonus = Math.floor(c.fightingSpirit / 5); // 每 5 层斗志 +1 行动力
+  const spiritBonus = Math.floor((c.charState.spirit ?? 0) / 5); // 每 5 层斗志 +1 行动力
   return {
     actionPoints: base + spiritBonus,
     base,
@@ -643,13 +803,22 @@ function claim(id: string): void {
   solo.claimReward(id);
 }
 
-// 事件
-const eventData = computed(() => {
+// 事件：控制器进入节点时锁定本次事件（旧档节点带 eventId 时兜底按 id 取）
+const eventData = computed<SoloEventDef | null>(() => {
   const node = soloState.mapNodes[soloState.nodeIndex];
-  return node?.type === "event" ? SOLO_EVENTS[node.eventId ?? ""] : null;
+  if (node?.type !== "event") return null;
+  return soloState.pendingEvent ?? SOLO_EVENTS[node.eventId ?? ""] ?? null;
 });
 function resolveEvent(i: number): void {
   solo.resolveEventOption(i);
+}
+/** 检定提示：「力量 · 需 8 点以上」/「力量 · 必定成功」/「力量 · 几乎不可能」 */
+function optHint(opt: SoloEventOption): string {
+  return checkHint(soloState, opt);
+}
+/** 检定成功率百分比（♥ 失败重抽计入） */
+function optRate(opt: SoloEventOption): string {
+  return `${Math.round(checkSuccessRate(soloState, opt) * 100)}%`;
 }
 
 // 商店
@@ -696,7 +865,8 @@ const deckTotal = computed<number>(() =>
   Object.values(player.value.deck).reduce((a, b) => a + b, 0),
 );
 function restart(): void {
-  solo.initSolo(DEFAULT_CHAR_ID);
+  // 同角色重开（不再固定回到默认角色）
+  solo.initSolo(player.value.charId);
 }
 function goMenu(): void {
   solo.quitSolo();
@@ -730,17 +900,15 @@ function onGoldClick(): void {
 function cardName(id: string): string {
   return SOLO_CARDS[id]?.name || id;
 }
-function cardCost(id: string): number {
-  return SOLO_CARDS[id]?.cost ?? 0;
+/** 费用标签（死守等「消耗全部行动力」的卡显示「全部」，逻辑层生成） */
+function cardCostLabel(id: string): string {
+  const c = SOLO_CARDS[id];
+  return c ? soloCardCostLabel(c) : "?";
 }
+/** 卡面效果描述（逻辑层统一生成，覆盖全部效果字段） */
 function cardDesc(id: string): string {
   const c = SOLO_CARDS[id];
-  if (!c) return "";
-  if (c.heal) return `回复 ${c.base}+法力 HP`;
-  if (c.type === "physical") return `${c.base}+力量 伤害`;
-  if (c.type === "magic") return `${c.base}+法力 效果`;
-  if (c.type === "defense") return `获得 ${c.base}+防御 护盾`;
-  return "特殊效果";
+  return c ? describeSoloCard(c) : "";
 }
 function cardRarity(id: string): string {
   return CARD_RARITY[id] || "common";

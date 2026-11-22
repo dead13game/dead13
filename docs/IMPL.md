@@ -129,7 +129,7 @@
 | 世界杯 | `gameMode='worldcup'` + `wcStarted`（`App.vue:167,188`） | `useWorldCupController`（`:114`） | `worldCup.ts` + `modes/match.ts` + `modes/worldcup.ts` | PIXI（`WorldCupShell` 内嵌 `GameShell`） |
 | 联赛 | `gameMode='league'` + `leagueStarted`（`App.vue:199`） | `useLeagueController`（`:153`） | `league.ts` + `leagueConstants.ts` + `modes/league.ts` | 对局 PIXI（`GameShell`），选秀/积分榜 DOM |
 | 3v3 团战 | `gameMode='brawl'`（`App.vue:207`） | `useBrawlController`（`:101`） | `modes/brawl.ts` + `core/units.ts` | DOM（`BrawlShell`） |
-| 单机 | `gameMode='solo'`（`App.vue:153`） | `useSoloController`（`solo/useSoloController.ts:131`） | `solo/logic/*` | DOM（`SoloShell`） |
+| 单机 | `gameMode='solo'`（`App.vue:153`） | `useSoloController`（`solo/useSoloController.ts:131`），入口阶段/角色选择在控制器内 | `solo/logic/*`（5 角色插件 / 3 章 / 37 卡 / 12 敌人 / 12 事件） | DOM（`SoloShell`） |
 | 骰子战争 | `gameMode='dicewar'`（`App.vue:160`） | 无独立控制器，状态在 `DiceWarShell.vue` | `diceWar.ts` + `diceProbabilities.ts` + `diceWarCommentator.ts` | DOM（`DiceWarShell`） |
 
 ---
@@ -425,16 +425,36 @@
 | 附加赛 | `checkTiebreakerNeeded`（`league.ts:469`）列出同分队；控制器 `startTiebreaker`（:488）→ `startTiebreakerMatch`（:496）；无同分直接结束（VB-8） |
 | 回合上限 | `modes/league.ts:140-145`：`roundNo > maxRounds` → `hooks.onRoundLimit()` + `turn.suspend` + 返回 `"halt"` |
 
-### 6.9 单机（战斗 / 节点 / 商店 / 存档）
+### 6.9 单机（纯净模式 / 剧情模式）
+
+**结论：单机 = 一套战斗与跑图内核 + 两个子模式；纯净模式已实现，剧情模式未实现。** 状态在 `solo/logic/`（零依赖），UI 在 `src/solo/`。
 
 | 项 | 实现 |
 | --- | --- |
-| 状态与成长 | `solo/logic/solo.ts`：`createSoloState`（:36）、`gainExp`（:90，升级回满血）、`applyAttrPoints`（:106）、`calcMaxHp = 20 + def×2`（`soloConstants.ts:129`） |
-| 节点 | `soloConstants.ts:97 SOLO_CHAPTER`（固定 7 节点：战斗/事件/商店/战斗/营地/战斗/战斗）；`advanceNode`（`solo.ts:83`）由控制器 `goNext` 调 |
-| 战斗 | `soloCombat.ts:123 startCombat` → `startPlayerTurn`（:171，抽 3 张扑克）→ `pickPoker`（:189，选 2 张当行动力 + 1 张当抽牌数，斗志每 5 层行动力 +1，:205）→ `drawSkill`（:222）→ `playCard`（:238）→ `endTurn`（:337）→ 敌方 `startEnemyTurn`（:417）/`enemyAnnounce`（:460）/`enemyResolve`（:502） |
-| 商店 | `SHOP_PRICE`（`soloConstants.ts:119`）；`shopCatalog/shopBuy/shopRemove/shopHeal/shopUpgrade`（`solo.ts:181-213`） |
-| 事件 | `solo/logic/soloEvents.ts`；控制器 `resolveEventOption`（`useSoloController.ts:281`） |
-| 存档 | `serializeSolo`（`solo.ts:251`）= `JSON.parse(JSON.stringify(state))`；`deserializeSolo`（:255）重建 `devLog`（:259，否则只剩 entries 残壳）；键 `dead13_solo_save`（`useSoloController.ts:357`） |
+| 子模式 | `SoloState.subMode: "pure" \| "story"`；入口阶段由 `useSoloController.entryStage`（entry / charSelect / run）控制 |
+| 文件地图 | `soloConst.ts`（常量/`calcMaxHp`/`EXP_CURVE`/`SHOP_PRICE`）、`soloCards.ts`（37 张 + `describeSoloCard`/`soloCardCostLabel`）、`soloEnemies.ts`（12 敌人 + `BATTLE_REWARD` + `CHAPTER_SCALE`）、`soloChapters.ts`（3 章 9/9/8）、`soloCharacters/`（插件 + 注册表）、`soloCombat.ts`（战斗 + 钩子）、`soloEvents.ts`（12 事件 + 检定 + 事件池）、`soloCharMeta.ts`（本命流派 / 机制文案 / 状态条）、`solo.ts`（状态机 / 成长 / 构筑 / 存档）。`soloConstants.ts` 是 re-export barrel，旧 import 仍可用 |
+| 建局 | `createSoloState(charId = DEFAULT_CHAR_ID)`：从插件取 `startDeck` / `maxHpMod` / `schema`，`chapter=1`，节点表 `cloneChapterNodes(1)` |
+| 章节 | `SOLO_CHAPTERS`（9/9/8 节点）；`advanceNode` 章末 → 章 +1、**回满 HP**、换节点表；第 3 章末 → `victory`（同时 `gameOver`） |
+| 缩放 | `getChapterScale(chapter)`：`hpMul` 在 `startCombat` 乘敌方 HP；`dmgBonus` 在 `enemyResolve` 每段叠伤害 |
+| 战斗循环 | `startCombat` → `startPlayerTurn`（抽 3 扑克）→ `pickPoker`（选 2 当行动力 + 1 张当抽牌数；先加 `nextTurnApBonus` 再走 `onPokerPicked`）→ `drawSkill` → `playCard` → `endTurn` → `startEnemyTurn`/`enemyAnnounce`/`enemyResolve` → `finishEnemyTurn`（感电结算 → 回合推进 → 平局判定） |
+| 回合级状态 | 在 **`startPlayerTurn` 清零**（不是 endTurn）：`playerThorns` / `nextAttackMul` / `atkBonus` / `shockOnHit` / `costGrowth` / `enemyNextActionDrain` / `enemyNextShieldPen`。原因：本回合的荆棘/雷铠要覆盖中间的敌方回合 |
+| 角色钩子 | `onCombatStart` / `onTurnStart` / `onPokerPicked` / `modifyCardEffect` / `onCardPlayed(ctx, card, count, paidCost)` / `onShieldBroken` / `onPlayerLethal` / `onCombatEnd` / `modifyShieldGain` / `onShockTick` / `onTurnEnd`；角色状态一律写 `combat.charState` |
+| 角色实现 | `soloCharacters/`：`maweika`（spirit）、`weisina`（combo，`dmgMul` 瞬时字段）、`zhongli`（defCarry 半点累计）、`raiden`（paralysis → 下回合注入 drain）、`nahida`（lastParity → `nextTurnApBonus += 6`） |
+| 卡牌结算 | `playCard`：动态费用（死守 `spendAllAp`）→ 付费/去处（回旋刃 `returnToHand` + `costGrowth`）→ 铸盾 → 主效果 → 通用效果 → 钩子。攻击伤害 `floor((base + 属性 + atkBonus) × dmgMul)`，再乘 `nextAttackMul` |
+| 卡池投放 | `rollCardCandidatesFor(state, rarity)` / `shopCatalog` / 事件发卡池统一排除「`exclusive` 且非本角色」的卡；传说只从精英/首领/黑市拍卖出 |
+| 敌人 | 12 个具名敌人；`SoloEnemyKind` 决定奖励档；BUFF 是判别联合 `SoloEnemyBuff`（spirit / thorns / shieldUp / enrage） |
+| 敌方 AI | `enemyAnnounce` **只出 `base !== undefined` 的非功能卡**（纯效果卡对 AI 无意义且会 NaN）；`enemyResolve` 仍用 `base ?? 0` 兜底 |
+| 事件 | `SOLO_EVENTS` 12 个（`chapter` 字段 + `EVENT_POOL`）；`rollEventForChapter` 按章抽且写 `usedEvents` 不重复；节点只写 `{type:"event"}`，有 `eventId` 时优先（旧档兼容） |
+| 检定展示 | `checkHint`（必定成功 / 需 N 点以上 / 几乎不可能）、`checkSuccessRate = k/13 + (need−1)/52 × k/13`（52 张牌，♥ 概率 1/4）；**UI 不显示 DC** |
+| 存档 | `serializeSolo` 输出 `{v:2, ...state}`；`deserializeSolo` 兼容 v1：`fightingSpirit → charState.spirit`、补新战斗字段、占位敌人 key（normal/elite/boss）映射到具名敌人、字符串 BUFF → 判别联合、`usedEvents` 缺失补 `[]` |
+
+**已知坑**
+
+- 感电在**敌方回合末**结算；`startPlayerTurn` 会清 `enemyNextActionDrain`，所以麻痹必须走「先存 `paralysis`，玩家回合开始再注入」两步，直接写 drain 会被清掉。
+- 敌方牌组只能放有 `base` 的卡；治愈会治到玩家身上，绝不能进敌方牌组。
+- 事件结算不得直接写 `SOLO_EVENTS` 单例（`dead`/`gainedCard` 会跨局泄漏），结果写在 `outcome` 上。
+- 治愈（`heal: true` 且无 `hits`）只回血不造成伤害；`actionDrain` 同回合累加不覆盖。
+
 
 ### 6.10 骰子战争（赛制 / 对阵 / 概率 / 解说）
 
@@ -546,7 +566,7 @@
 
 ## 9. 测试地图
 
-**结论：全量基线 29 文件 / 329 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
+**结论：全量基线 36 文件 / 465 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
 
 | 改哪块 | 先跑 | 条数 |
 | --- | --- | --- |
@@ -560,12 +580,12 @@
 | 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 17+14+6+3 |
 | 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+11+7 |
 | 存档 | `persistence/save.test.ts` + `core/core.test.ts`（JSON 往返） | 8 + 13 |
-| 单机 | `solo/logic/solo.test.ts` | 27 |
+| 单机 | `solo/logic/solo.test.ts` + `soloCards.test.ts` + `soloCards.describe.test.ts` + `soloEnemies.test.ts` + `soloChapters.test.ts` + `soloCharacters.test.ts` + `soloCharMeta.test.ts` + `soloEvents.test.ts` | 27+29+7+24+7+22+5+24 |
 | 骰子 | `diceWar.test.ts` | 34 |
 | 分层 / 目标解析护栏 | `guard/layers.test.ts`、`guard/target-resolution.test.ts` | 4 + 4 |
 | 版本号 | `version.test.ts` | 1 |
 
-> 全量基线 29 文件 / 329 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
+> 全量基线 36 文件 / 465 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
 
 ---
 

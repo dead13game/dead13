@@ -20,7 +20,7 @@ import {
   claimCardReward,
 } from "./soloCombat.js";
 import { applyEventOption, rollCheck } from "./soloEvents.js";
-import { SOLO_CARDS } from "./soloConstants.js";
+import { CARD_RARITY, SOLO_CARDS } from "./soloConstants.js";
 import type { SoloState } from "./types.js";
 
 /** 同步模拟完整敌方回合（UI 层会异步慢放，测试里直接跑完） */
@@ -43,7 +43,7 @@ describe("solo 单机模式", () => {
       expect(s.player.maxHp).toBe(24);
       expect(s.player.attrs).toEqual({ str: 2, mag: 2, def: 2 });
       expect(s.player.deck).toEqual({ mengji: 2, zhongji: 1, gedang: 1 });
-      expect(s.mapNodes).toHaveLength(7); // 7 节点
+      expect(s.mapNodes).toHaveLength(9); // 第 1 章 9 节点（3 章结构）
       expect(s.nodeIndex).toBe(0);
       expect(s.gameOver).toBe(false);
     });
@@ -82,7 +82,7 @@ describe("solo 单机模式", () => {
     it("每回合抽扑克从牌堆移除：牌堆递减、两回合扑克不同", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30, gedang: 10 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       const pileBefore = c.pokerDeck.length;
       expect(pileBefore).toBe(49); // 52 - 3（startCombat 已抽第一回合 3 张）
@@ -101,7 +101,7 @@ describe("solo 单机模式", () => {
 
     it("pickPoker 后行动力 = 选中的 2 张点数之和，抽牌数 = 剩 1 张", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       expect(c.phase).toBe("pick-poker");
       expect(c.pendingPoker).toHaveLength(3);
@@ -115,7 +115,7 @@ describe("solo 单机模式", () => {
 
     it("pickPoker 非法选择被拒绝", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const r = pickPoker(s, 0, 0, 1); // 下标重复
       expect(r.ok).toBe(false);
     });
@@ -124,7 +124,7 @@ describe("solo 单机模式", () => {
       const s = createSoloState();
       // 加大猛击数量保证抽到
       s.player.deck = { mengji: 30 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       pickPoker(s, 0, 1, 2);
       const c = s.combat!;
       expect(c.phase).toBe("play");
@@ -142,7 +142,7 @@ describe("solo 单机模式", () => {
     it("打猛击：消耗 5 行动力，敌方掉 3+力量(2)=5 血", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       // 确保手牌有猛击且行动力足够
@@ -162,7 +162,7 @@ describe("solo 单机模式", () => {
     it("行动力不足不能出牌", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       c.playerHand.lianji = 2; // 12 费
@@ -175,7 +175,7 @@ describe("solo 单机模式", () => {
     it("玛薇卡斗志：破盾得等量斗志，每 5 层行动力 +1", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       // 敌方 10 点护盾，猛击 5 伤 → 破盾 5，斗志 +5
       c.enemyShield = 10;
@@ -183,17 +183,17 @@ describe("solo 单机模式", () => {
       c.playerHand.mengji = 2;
       c.actionPoints = 20;
       playCard(s, "mengji", 1);
-      expect(c.fightingSpirit).toBe(5);
+      expect(c.charState.spirit).toBe(5);
       expect(c.enemyShield).toBe(5);
-      expect(c.enemyHp).toBe(20); // 护盾挡了全部伤害，HP 不减
+      expect(c.enemyHp).toBe(c.enemyMaxHp); // 护盾挡了全部伤害，HP 不减
       // 斗志 5 → 行动力 +1（每5层）
-      expect(Math.floor(c.fightingSpirit / 5)).toBe(1);
+      expect(Math.floor(c.charState.spirit / 5)).toBe(1);
     });
 
     it("战斗胜利后领取奖励（不自动推进，推进由控制器 goNext 完成）", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30, zhongji: 30 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       // 直接打空敌方 HP:护盾与行动力都要先抹平,否则会因随机抽到的行动力不足而偶发失败
@@ -216,7 +216,7 @@ describe("solo 单机模式", () => {
     it("endTurn 后敌方行动并回到玩家回合（round+1）", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30, gedang: 10 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       // 玩家给足血和护盾保证不输
@@ -232,7 +232,7 @@ describe("solo 单机模式", () => {
 
     it("敌方攻击先扣玩家护盾再扣 HP", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       c.playerShield = 5;
       const hpBefore = s.player.hp;
@@ -253,7 +253,7 @@ describe("solo 单机模式", () => {
     it("最近打出队列：敌我区分、同名牌合并、最多 6 种", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30, gedang: 10 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       c.playerHand.mengji = 3;
@@ -290,7 +290,7 @@ describe("solo 单机模式", () => {
     it("队列跨回合不合并：round 变化则各自成条", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 30, gedang: 10 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       pickPoker(s, 0, 1, 2);
       c.playerHand.mengji = 2;
@@ -314,7 +314,7 @@ describe("solo 单机模式", () => {
 
     it("AI 出牌纯随机：攻击/防御都可能被选到（均匀随机）", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       // 攻击+防御都可出，多次采样验证两者都会被随机选到
       c.enemyHand = { mengji: 3, gedang: 3 };
@@ -341,7 +341,7 @@ describe("solo 单机模式", () => {
 
     it("AI 行动力或手牌打空才结束回合（无上限截断）", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       // 敌方大量行动力 + 少量手牌：应打空手牌才结束
       c.enemyHand = { mengji: 2 };
@@ -358,7 +358,7 @@ describe("solo 单机模式", () => {
 
     it("玩家死亡后 phase 保持 lost（enemyResolve 不再覆盖回 enemy-announce）", () => {
       const s = createSoloState();
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       c.phase = "enemy-resolve";
       c.enemyPendingPlay = { cardId: "zhongji", count: 5, cost: 45 };
@@ -372,7 +372,7 @@ describe("solo 单机模式", () => {
       // 与 useSoloController 相同：reactive(createSoloState())
       const s = reactive(createSoloState());
       s.player.deck = { mengji: 30, gedang: 10 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       pickPoker(s, 0, 1, 2);
       s.combat!.playerHand.mengji = 2;
       s.combat!.actionPoints = 20;
@@ -390,7 +390,7 @@ describe("solo 单机模式", () => {
     it("牌堆抽空后从坟场洗回", () => {
       const s = createSoloState();
       s.player.deck = { mengji: 3 };
-      startCombat(s, "normal");
+      startCombat(s, "jie_toushou");
       const c = s.combat!;
       // 抽空牌堆
       const before = c.playerPile.length;
@@ -420,7 +420,8 @@ describe("solo 单机模式", () => {
       expect(r.ok).toBe(true);
       expect(s.player.gold).toBe(5);
       expect(r.outcome!.gainedCard).toBeDefined();
-      expect(SOLO_CARDS[r.outcome!.gainedCard!].cost).toBeGreaterThanOrEqual(8);
+      // 稀有卡池按 CARD_RARITY 取（部分rare卡 cost < 8，旧断言按 cost≥8 会随机失败）
+      expect(CARD_RARITY[r.outcome!.gainedCard!]).toBe("rare");
     });
 
     it("检定：力量 DC12，成功给金币失败扣血", () => {
