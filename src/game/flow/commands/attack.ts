@@ -211,7 +211,7 @@ export function attackTarget(ctx: Ctx, targetUid: number): boolean {
   // 击破陷阱时它仍是 false —— 也就是说不阻断圣遗物加成、围攻减半与联盟平摊。
   const trapTriggered = false;
 
-  // 陷阱之后:圣遗物加成 → 围攻减半
+  // 陷阱之后:围攻减半（圣遗物倍数已在陷阱判定前计入 ATTACK_MODIFIERS）
   const post = reduceModifiers(
     ctx,
     attackValue,

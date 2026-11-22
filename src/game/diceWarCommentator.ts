@@ -3,7 +3,7 @@
 // 每 10 轮（一段）触发一次解说：根据当前赛场状态构造发给 LLM 的请求参数
 // （系统提示词 + 赛场 JSON 快照）。实际网络请求由 Vue 层发起（浏览器 fetch）。
 //
-// 解说风格与历史背景：见 update_log/骰子战争(1).txt 第九节
+// 解说风格与历史背景：见 docs/archive/requirements/dicewar/骰子战争(1).txt 第九节
 
 import {
   ROSTER,
