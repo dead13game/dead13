@@ -406,7 +406,7 @@
 | --- | --- |
 | 进球 | `modes/match.ts:214 checkGameOver`：存活 ≤1 时按 **uid** 判进球归属（:232，KB-7），`elimGuard` 防重入 |
 | 每命重置 | `startNextLifeImpl`（`match.ts:461`）：`matchRound++` → 存天气 → `initGame(keepLog:true, forcePeace:true)` → 还原天气 → 按 uid 恢复名字 → 重挂圣遗物 → `turn.resync=true` |
-| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:311） |
+| 换人（AI 模式） | `executeSubstitution`（:256）/ `skipSubstitution`（:314） |
 | 换人（手动双步） | `executeOpponentSubstitution`（:288）；控制器 `handlePlayerSubstitution`（`useWorldCupController.ts:524`）→ `handleOpponentSubstitution`（:532）；UI 判定分支在 `WorldCupShell.vue:571-593` |
 | **T-7 双方独立计数** | `match.substitutionsLeft` 与 `match.opponentSubstitutionsLeft` 各自 `--`（:262/:296）、各自 `>0` 才能换（:248/:284）；初始各 3（`MATCH_CONFIG.maxSubstitutions`，`modes/constants.ts:22`）；进加时各 +1（`startExtraTime` :436-437），点球不再加 |
 | 加时 | `checkMatchEnd`（:370）：第 90 回合平分且非小组赛 → `startExtraTime`（:431）把 `maxRounds` 改 120 |
@@ -545,7 +545,7 @@
 
 ## 9. 测试地图
 
-**结论：全量基线 28 文件 / 311 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
+**结论：全量基线 28 文件 / 314 用例（`npm run test`，见 `CLAUDE.md` §二）；「改哪块先跑哪组」见下表，完整规则↔测试对照见 [`docs/GDD.md`](GDD.md) §13.3。**
 
 | 改哪块 | 先跑 | 条数 |
 | --- | --- | --- |
@@ -556,14 +556,14 @@
 | 某个角色 | 该角色测试（下表）；没有就补 | 见 §4 表 |
 | 团战 | `modes/brawl.test.ts` + `composables/useBrawlController.test.ts` | 15 + 5 |
 | 联赛 | `modes/league.test.ts` + `leagueKernel.test.ts` + `league.test.ts` + `useLeagueController.test.ts` | 15+14+6+3 |
-| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 23+6+4 |
+| 世界杯 | `modes/match.test.ts` + `worldCup.test.ts` + `useWorldCupController.test.ts` | 24+7+6 |
 | 存档 | `persistence/save.test.ts` + `core/core.test.ts`（JSON 往返） | 8 + 13 |
 | 单机 | `solo/logic/solo.test.ts` | 27 |
 | 骰子 | `diceWar.test.ts` | 34 |
 | 分层 / 目标解析护栏 | `guard/layers.test.ts`、`guard/target-resolution.test.ts` | 4 + 4 |
 | 版本号 | `version.test.ts` | 1 |
 
-> 全量基线 28 文件 / 311 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
+> 全量基线 28 文件 / 314 用例（2026-11）。`next-replay.test.ts` 的 30 条由 fixture 动态生成；静态 `it` 数量与运行条数不同，验收以 `npm run test` 输出为准。
 
 ---
 
@@ -590,7 +590,7 @@
 | --- | --- | --- |
 | `state.step` 直写 | **7 处**：`setup.ts:108`、`setup.ts:173`、`turn.ts:69`、`turn.ts:86`、`turn.ts:128`、`modes/brawl.ts:302`、`persistence/snapshot.ts:90` | 只有 `pending.ts:80,88` 是合法入口 |
 | `state.*` 直写（modes + characters） | **约 27 处**：`modes/` 18 + `characters/` 8（口径不同会差 1；`state.pending = null` 等形态容易漏计） | 禁止新增 |
-| 死文件 | `src/game/modes/leagueConstants.ts`（228 行） | 与 `src/game/leagueConstants.ts` 内容重复，**全库无 import**；删它前先确认没有动态引用 |
+| 死文件（已删） | `src/game/modes/leagueConstants.ts`（228 行，2026-11 删除） | 与 `src/game/leagueConstants.ts` 重复且全库无 import；保留这条记录防止有人重写 |
 | 重复常量 | `modes/constants.ts`（102 行）vs `worldCupConstants.ts`（171 行） | `GROUP_NAMES/KNOCKOUT_ROUNDS/KNOCKOUT_NAMES/MATCH_CONFIG/POINTS/AI_TEAM_NAMES/TEAM_EMOJIS` 两边都有且值相同（只有类型标注不同）；`worldCupConstants` 另含 `KNOCKOUT_OPPONENT_POOLS`。`match.ts` 与控制器用前者，UI 用后者 |
 | 重复逻辑 | `computeDefenseReinforcement`：`league.ts:587` 与 `modes/league.ts:54` | 两份同逻辑实现 |
 | 死常量 | `alliance.ts:11 BETRAYAL_PENALTY_TURNS` | 无人引用；`commands/ally.ts:104` 硬编码 10 |
@@ -701,7 +701,7 @@
 
 **读了哪些文件**
 
-1. **代码（主体，按权威性第 1 位）**：`src/game/rules/{modifiers,damage,trap,alliance,artifacts,weather}.ts`；`src/game/flow/{pending,turn,setup,context}.ts` + `flow/commands/{index,attack,defense,gamble,skill,ally,misc,query,pending-data}.ts`；`src/game/characters/index.ts` + `helpers.ts` + 全部 15 个角色模块；`src/game/core/{player,units,constants}.ts`；`src/game/modes/{classic,match,worldcup,league,brawl,constants,leagueConstants}.ts`；`src/game/{league,leagueConstants,worldCup,worldCupConstants,diceWar,diceWarCommentator,diceProbabilities,view,types,api}.ts`；`src/game/persistence/{schema,save,snapshot}.ts`；`src/game/ai/index.ts`；`src/game/guard/layers.test.ts`；`src/game/testing/next-replay.test.ts` + `fixtures/classic-v1.json.gz`（解包核对 30 例与 `startRound` 分布）；`src/solo/logic/{solo,soloCombat,soloConstants}.ts`；`src/solo/useSoloController.ts`；`src/composables/{useGameController,useLeagueController,useWorldCupController,useBrawlController}.ts`；`src/components/{GameShell,WorldCupShell,WorldCupSubstitution,BrawlShell}.vue`（关键段）；`src/App.vue`（模式分流与存档键）；`src/bridge/usePixiSync.ts`；`src/version.ts`；`package.json`。
+1. **代码（主体，按权威性第 1 位）**：`src/game/rules/{modifiers,damage,trap,alliance,artifacts,weather}.ts`；`src/game/flow/{pending,turn,setup,context}.ts` + `flow/commands/{index,attack,defense,gamble,skill,ally,misc,query,pending-data}.ts`；`src/game/characters/index.ts` + `helpers.ts` + 全部 15 个角色模块；`src/game/core/{player,units,constants}.ts`；`src/game/modes/{classic,match,worldcup,league,brawl,constants}.ts`；`src/game/{league,leagueConstants,worldCup,worldCupConstants,diceWar,diceWarCommentator,diceProbabilities,view,types,api}.ts`；`src/game/persistence/{schema,save,snapshot}.ts`；`src/game/ai/index.ts`；`src/game/guard/layers.test.ts`；`src/game/testing/next-replay.test.ts` + `fixtures/classic-v1.json.gz`（解包核对 30 例与 `startRound` 分布）；`src/solo/logic/{solo,soloCombat,soloConstants}.ts`；`src/solo/useSoloController.ts`；`src/composables/{useGameController,useLeagueController,useWorldCupController,useBrawlController}.ts`；`src/components/{GameShell,WorldCupShell,WorldCupSubstitution,BrawlShell}.vue`（关键段）；`src/App.vue`（模式分流与存档键）；`src/bridge/usePixiSync.ts`；`src/version.ts`；`package.json`。
 2. 测试标题：27 个 `*.test.ts` 的 `describe/it` 全量枚举（用于 §4 与 §9 的条数）。
 3. `docs/KNOWN_BUGS.md`（全文）、`docs/classic-refactor-plan.md`（全文）。
 4. `docs/GDD.md`：§1 标题树、§3、§7.1、§11、§13.3 与文末核对说明。
@@ -718,7 +718,7 @@
 4. 团战 `filterPending` 里 `attack:investigate` 排除塔的分支不可达（§5「14 橘雪梨」的坑）——按代码推断，**未写复现测试验证**「调查在团战确实能选塔」。
 5. `modes/brawl.ts:145-147` 用 `Object.assign(p, { revivedThisRound: true })` 写布尔值，而 `types.ts:183` 声明成 `revivedThisRound?: boolean`、注释说「中心契约笔误」——我读到的 `types.ts` 是 boolean，与注释描述的「声明成 number」**不一致**，可能注释描述的是修好前的状态。
 6. 骰子 `TB-2`（4 处 `rollDiceN` 传 rng 工厂）仍在 `KNOWN_BUGS` 里标"未修"，本次未逐行核对这 4 处是否已替换。
-7. 测试基线：**28 文件 / 311 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
+7. 测试基线：**28 文件 / 314 用例**（2026-11 实测）；草稿阶段的 303/302 口径已作废。
 8. `src/game/gameLogger.ts` 只做了引用核对（`createGameLogger` 被 `api.ts:89`、`view.ts` 与单机使用），**未逐行阅读其 488 行实现**；§6.13 里关于 `devLog` 的断言只覆盖「注入点与空壳回退」。
 
 **未做**：未运行 `npm run test` / `typecheck` / `build`（任务要求不跑构建）；未修改任何其他文件（`git status` 只显示新增 `docs/IMPL.md`）；未执行任何会改仓库状态的 git 操作。

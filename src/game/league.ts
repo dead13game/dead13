@@ -10,7 +10,6 @@ import {
   TOTAL_ROUNDS,
 } from "./leagueConstants.js";
 import type { LeagueScheduleMatch } from "./leagueConstants.js";
-import type { Player } from "./types.js";
 
 /** 一场比赛的结果（绝对视角：赛程里的主队胜 / 客队胜 / 平） */
 export type LeagueMatchOutcome = "home" | "away" | "draw";
@@ -68,15 +67,6 @@ export interface DeathOrderEntry {
   playerIndex?: number;
   teamId: number;
 }
-
-/** 3v3 劣势方防御补给 */
-export interface DefenseReinforcement {
-  weakerTeamId: number;
-  diff: number;
-}
-
-/** 补给计算只关心队伍与存活状态 */
-export type ReinforcementPlayer = Pick<Player, "teamId" | "alive">;
 
 /**
  * 联赛进行中的上下文。
@@ -351,29 +341,6 @@ export function getMatchResult(
   return state.results[`${round}_${matchIdx}`] || null;
 }
 
-/**
- * 获取玩家在某轮比赛的结果（玩家视角）
- */
-export function getPlayerResult(
-  state: LeagueState,
-  round: number,
-): LeaguePlayerResult | null {
-  const pm = getPlayerMatchForRound(state, round);
-  if (!pm) return null;
-
-  const key = `${round}_${pm.matchIdx}`;
-  const absoluteResult = state.results[key];
-  if (!absoluteResult) return null;
-
-  if (absoluteResult === "draw") return "draw";
-
-  if (pm.isHome) {
-    return absoluteResult === "home" ? "win" : "loss";
-  } else {
-    return absoluteResult === "away" ? "win" : "loss";
-  }
-}
-
 // ---- 积分榜 ----
 
 /**
@@ -575,23 +542,4 @@ export function calculateMatchScore(
         : null;
 
   return { playerScore, opponentScore, winner };
-}
-
-// ---- 3v3 劣势方防御补给（规则v3.0） ----
-
-/**
- * 劣势方防御补给计算：双方存活人数不等时，劣势方每人获得 X 张防御牌，X=人数差。
- * 每回合开始阶段（所有玩家行动之前）调用，双方人数相等或任一方团灭时不触发。
- * @param players 全部玩家（含 teamId / alive）
- */
-export function computeDefenseReinforcement(
-  players: readonly ReinforcementPlayer[] | null | undefined,
-): DefenseReinforcement | null {
-  if (!Array.isArray(players)) return null;
-  const alive = players.filter((p) => p && p.alive);
-  const team0 = alive.filter((p) => p.teamId === 0).length;
-  const team1 = alive.filter((p) => p.teamId === 1).length;
-  // 人数相等 或 任一方已团灭（比赛应已结束）时不补给
-  if (team0 === team1 || team0 === 0 || team1 === 0) return null;
-  return { weakerTeamId: team0 < team1 ? 0 : 1, diff: Math.abs(team0 - team1) };
 }

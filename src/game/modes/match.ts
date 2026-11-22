@@ -235,7 +235,7 @@ export function createMatchMode({
 
       const result = checkMatchEnd(ctx, match, onMatchEnd);
       // 旧实现:回调后立刻暂停,防止幽灵回合
-      state.turn.suspend = true;
+      ctx.turn.suspend();
       mode.onAfterCheck?.(ctx);
       return result;
     },
@@ -529,7 +529,7 @@ function startNextLifeImpl(ctx: Ctx, match: MatchState) {
 
   match.elimGuard = false;
   // 旧 _gameJustReset:下一条 endAction 不推进回合,只把指针移到下一位存活者
-  state.turn.resync = true;
+  ctx.turn.resync();
 
   if (
     match.isExtraTime &&
@@ -551,8 +551,7 @@ function executePenaltyRound(
   rng: Rng | undefined,
   onMatchEnd: MatchEndHook | null,
 ): PenaltyRoundResult | null {
-  // 旧实现这里是 `!matchState.matchOver`,但 startPenaltyShootout 又把它置 true,
-  // 控制器只能每轮手动改回 false(useWorldCupController:517)。新内核直接不依赖它。
+  // 旧实现需要该 hack（KB-12，新内核已移除）
   if (!match.penalty) return null;
 
   const pen = match.penalty;

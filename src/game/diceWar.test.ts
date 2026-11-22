@@ -31,13 +31,7 @@ import {
   parseDiceWeights,
   rollWeightedDice,
 } from "./diceProbabilities.js";
-import type { RngFn, DiceWarMatch, DiceWarPhaseId, DiceWarState } from "./diceWar.js";
-
-/**
- * rollDiceN 的第三参历史上传的是「返回 rng 的函数」而不是 rng 本身
- * （`() => diceRng(7)`）。为了完全保持既有测试语义与运行时行为，这里只做类型对齐。
- */
-const rngFactory7 = (() => diceRng(7)) as unknown as RngFn;
+import type { DiceWarMatch, DiceWarPhaseId, DiceWarState } from "./diceWar.js";
 
 /**
  * 生成可复现的 rng：掷出指定点数和（2~12）。
@@ -344,7 +338,7 @@ describe("连续掷骰 rollDiceN（10连）", () => {
 
   it("从第 1 轮起一枚 10 连：掷满 20 次、快进 10 轮、停在段间解说点", () => {
     const s = freshMatch();
-    const rolled = rollDiceN(s, 20, rngFactory7); // 每轮 7v7（等分不触发平局）
+    const rolled = rollDiceN(s, 20, diceRng(7)); // 每轮 7v7（等分不触发平局）
     expect(rolled).toBe(20);
     expect(s.currentMatch!.round).toBe(10);
     // 第 10 轮整结束进入段间（解说点），10连不可越过它继续
@@ -354,10 +348,10 @@ describe("连续掷骰 rollDiceN（10连）", () => {
   it("n 有余量时绝不越过解说点：距段末不足 20 次 → 停在段间", () => {
     const s = freshMatch();
     // 先手动掷到第 9 轮完 (round=9, phase=rollA)：还差 1 整轮(2次)就到第10轮段末
-    for (let i = 0; i < 18; i++) rollDice(s, rngFactory7); // 18次 = 9轮
+    for (let i = 0; i < 18; i++) rollDice(s, diceRng(7)); // 18次 = 9轮
     expect(s.currentMatch!.round).toBe(9);
     expect(s.currentMatch!.phase).toBe("rollA");
-    const rolled = rollDiceN(s, 20, rngFactory7);
+    const rolled = rollDiceN(s, 20, diceRng(7));
     expect(rolled).toBe(2); // 只允许掷完第10轮即停，撞段间
     expect(s.currentMatch!.round).toBe(10);
     expect(s.currentMatch!.phase).toBe("segment");
@@ -368,7 +362,7 @@ describe("连续掷骰 rollDiceN（10连）", () => {
     // A 每轮 12 分大胜 30 轮 → 干净落 over（playRounds 自动 continue 段间）
     playRounds(s, 30, 12, 2);
     expect(s.currentMatch!.phase).toBe("over");
-    const again = rollDiceN(s, 20, rngFactory7);
+    const again = rollDiceN(s, 20, diceRng(7));
     expect(again).toBe(0); // over 后无可掷
     expect(s.currentMatch!.phase).toBe("over"); // 未越界推进
   });

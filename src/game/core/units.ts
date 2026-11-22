@@ -120,12 +120,6 @@ export function towersOf(state: GameState, teamId: number): Player[] {
   return (state.towers ?? []).filter((t) => t.teamId === teamId);
 }
 
-export function summonsOf(state: GameState, ownerUid: number | null): Player[] {
-  return (state.summons ?? []).filter(
-    (s) => s.ownerUid === ownerUid && s.alive,
-  );
-}
-
 /** 当前可攻击的塔：该队序号最小的存活塔（必须按顺序拆） */
 export function currentAttackableTower(
   state: GameState,

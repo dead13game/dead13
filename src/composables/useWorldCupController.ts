@@ -206,8 +206,10 @@ export function useWorldCupController() {
   function labelPlayers(ms: MatchState) {
     const playerName = wcState.playerTeamName || "玩家";
     const opponentName = getCurrentOpponentName();
+    // 按稳定 uid 命名:双方同角色时 characterId 会同时命中两人,队名互相覆盖(KB-7)
     gameState.players.forEach((p) => {
-      p.name = p.characterId === ms.opponentCharId ? opponentName : playerName;
+      if (p.uid === ms.playerUid) p.name = playerName;
+      else if (p.uid === ms.opponentUid) p.name = opponentName;
     });
   }
 
@@ -437,7 +439,11 @@ export function useWorldCupController() {
     Object.assign(wcState, wcStateRaw);
 
     const mode = buildMatchMode({
-      isGroupStage: saved.isGroupStage === true,
+      // 旧档缺 isGroupStage 时按锦标赛阶段兜底,否则小组赛会被当淘汰赛(90 平进加时)
+      isGroupStage:
+        typeof saved.isGroupStage === "boolean"
+          ? saved.isGroupStage
+          : wcState.phase === "group",
       playerCharId: num(saved.playerCharId, 0),
       opponentCharId: num(saved.opponentCharId, 0),
     });
@@ -623,15 +629,14 @@ export function useWorldCupController() {
   // ---- 计算属性 ----
   const currentPlayerName = computed(() => {
     const ms = matchState.value;
-    const p = gameState.players.find(
-      (pl) => ms && pl.characterId === ms.playerCharId,
-    );
+    // 按 uid 取名字:双方同角色时按 characterId 找会拿到对手(KB-7)
+    const p = gameState.players.find((pl) => ms && pl.uid === ms.playerUid);
     return p?.name || wcState.playerTeamName || "玩家";
   });
   const currentOpponentName = computed(() => {
     const ms = matchState.value;
     const p = gameState.players.find(
-      (pl) => ms && pl.characterId === ms.opponentCharId,
+      (pl) => ms && pl.uid === ms.opponentUid,
     );
     return p?.name || "对手";
   });

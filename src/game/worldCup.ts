@@ -112,6 +112,32 @@ function pickRandomNames(
   return shuffle(available).slice(0, n);
 }
 
+/**
+ * 规整外部传入的对手名：
+ * - 剔除与玩家队名相同的名字（否则小组里会出现两支同名队）
+ * - 组内去重
+ * - 不足 3 个时用「对手N」补位（N 从 1 起，避开已占用的名字）
+ */
+function normalizeOpponentNames(
+  override: readonly string[],
+  playerTeamName: string,
+): string[] {
+  const taken = new Set<string>([playerTeamName]);
+  const names: string[] = [];
+  override.forEach((raw) => {
+    if (typeof raw !== "string" || raw === "" || taken.has(raw)) return;
+    taken.add(raw);
+    names.push(raw);
+  });
+  for (let n = 1; names.length < 3; n++) {
+    const filler = `对手${n}`;
+    if (taken.has(filler)) continue;
+    taken.add(filler);
+    names.push(filler);
+  }
+  return names.slice(0, 3);
+}
+
 // ---- 创建锦标赛状态 ----
 
 /**
@@ -124,8 +150,9 @@ export function createWorldCupState(
   opponentNamesOverride?: string[],
 ): WorldCupState {
   // 为小组赛选取3个对手名称（可通过参数传入以保持与 UI 一致）
+  // 外部名可能撞玩家队名/重复，统一规整；不足 3 个补「对手N」
   const opponentNames = opponentNamesOverride
-    ? [...opponentNamesOverride]
+    ? normalizeOpponentNames(opponentNamesOverride, playerTeamName)
     : pickRandomNames(AI_TEAM_NAMES, 3, [playerTeamName]);
   const opponentEmojis = opponentNames.map(
     (name) => TEAM_EMOJIS[AI_TEAM_NAMES.indexOf(name)] || "🏳️",
@@ -172,11 +199,6 @@ export function initGroupMatches(state: WorldCupState): void {
     { home: 1, away: 3, played: false, result: null, isPlayerMatch: false },
     { home: 2, away: 3, played: false, result: null, isPlayerMatch: false },
   ];
-}
-
-/** 获取玩家需要参与的小组赛场次 */
-export function getPlayerGroupMatches(state: WorldCupState): GroupMatchState[] {
-  return state.groupMatches.filter((m) => m.isPlayerMatch && !m.played);
 }
 
 /** 获取下一个玩家需要打的小组赛（返回 match 索引或 -1） */

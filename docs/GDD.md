@@ -117,7 +117,7 @@
 | --- | --- |
 | 产品版本 | **3.6.0**（`package.json` + `src/version.ts`，主菜单页脚可见） |
 | 平台 | Web（GitHub Pages）+ Tauri 桌面端 |
-| 测试基线 | `npm run test` = 28 文件 / 311 用例全绿（2026-11） |
+| 测试基线 | `npm run test` = 28 文件 / 314 用例全绿（2026-11） |
 
 > 版本号由 `src/version.test.ts` 锁死：`package.json` 与 `APP_VERSION` 不一致会红。Tauri 壳的 `tauri.conf.json` 版本独立，暂未跟随。
 
@@ -718,7 +718,7 @@
 | 领唱单次上限 | 20 | `src/game/characters/woyanisha.ts` |
 | 经典 | 和平 4 回合、放行 4、牌库 2 副 | `src/game/modes/classic.ts` |
 | 世界杯 | 常规 90 / 加时 30 / 总 120 / 点球 5 分 / 每方 2 张 / 换人 3（加时 +1） | `src/game/worldCupConstants.ts` |
-| 联赛 | 18 轮 / 单场 30 回合 / 3 副牌 / 名次积分 6–1 / 赛季积分 3-1-0 | `src/game/modes/leagueConstants.ts` |
+| 联赛 | 18 轮 / 单场 30 回合 / 3 副牌 / 名次积分 6–1 / 赛季积分 3-1-0 | `src/game/leagueConstants.ts` |
 | 团战 | 60 回合 / 复活 5 回合 / 3 副牌 / 3 英雄 / 5 塔 | `src/game/modes/brawl.ts`、`src/composables/useBrawlController.ts` |
 | 单机 | HP 基数 20 + 防×2 / 扑克抽 3 选 2 / 手牌种类 6 / 平局 30 回合 / 每 5 层斗志 +1 行动力 | `src/solo/logic/soloConstants.ts` |
 | 骰子 | 每局 30 轮 / 每段 10 轮 / 决赛 4 胜 | `src/game/diceWar.ts` |
@@ -763,7 +763,7 @@
 
 ### 11.4 已裁决并落地（2026-11-22）
 
-> 8 条裁决全部落地；测试基线 28 文件 / 311 用例。
+> 8 条裁决全部落地；测试基线 28 文件 / 314 用例。
 
 | # | 主题 | 裁决 | 落地 | 测试 |
 | --- | --- | --- | --- | --- |
@@ -859,7 +859,7 @@
 
 ### 13.3 测试索引（哪些测试盯哪条规则）
 
-> 全量基线：28 文件 / 311 用例（2026-11，`npm run test`）。
+> 全量基线：28 文件 / 314 用例（2026-11，`npm run test`）。
 
 | 规则 | 测试（文件 › 用例） |
 | --- | --- |
@@ -882,8 +882,8 @@
 | 团战塔伤 / 和平期 / 行动顺序 / 复活 / 60 回合 / Ban-Pick / 劣势补偿 | `modes/brawl.test.ts` 15 条 + `useBrawlController.test.ts` 5 条 |
 | 联赛 4 回合和平 / 禁结盟 / 补给 / 回合上限 / 团灭 | `src/game/modes/league.test.ts` 15 条 |
 | 联赛名次积分 / 卡牌加成 / 围攻 / 轮次与附加赛 | `leagueKernel.test.ts` 14 条 + `league.test.ts` 6 条 + `useLeagueController.test.ts` 3 条 |
-| 世界杯 90/120/点球/换人/进球归属 + 名单积分 | `modes/match.test.ts` 24 条 + `worldCup.test.ts` 6 条 |
-| 世界杯击杀后换人路由（VB-20） | `src/game/modes/match.test.ts` 3 条 + `useWorldCupController.test.ts` 4 条 |
+| 世界杯 90/120/点球/换人/进球归属 + 名单积分 | `modes/match.test.ts` 24 条 + `worldCup.test.ts` 7 条 |
+| 世界杯击杀后换人路由（VB-20） | `src/game/modes/match.test.ts` 3 条 + `useWorldCupController.test.ts` 6 条 |
 | 菜月昴存/读档（KB-9/KB-10） | `src/game/flow/flow.test.ts` 3 条 |
 | 技能门槛 UI/引擎分离（KB-3） | 同上 3 条 |
 | 牌库耗尽兜底（KB-8） | 同上 2 条 |
@@ -900,7 +900,7 @@
 
 **读了哪些文件**（按权威性顺序）：
 
-1. 代码（主体）：`CLAUDE.md`；`src/game/` 下 `characters/index.ts` + 15 个角色模块、`rules/{modifiers,damage,trap,alliance,weather,artifacts}.ts`、`flow/{setup,turn,pending}.ts`、`flow/commands/{attack,defense,gamble,skill,ally,misc,query,index}.ts`、`core/{constants,player,units}.ts`、`modes/{classic,match,worldcup,league,brawl,leagueConstants}.ts`、`worldCup.ts`、`worldCupConstants.ts`、`league.ts`、`diceWar.ts`、`view.ts`、`types.ts`；`src/solo/logic/{solo,soloCombat,soloConstants}.ts`；`src/composables/{useGameController,useLeagueController,useWorldCupController,useBrawlController}.ts`；`src/App.vue`（仅模式分流与存档键）；`package.json`。
+1. 代码（主体）：`CLAUDE.md`；`src/game/` 下 `characters/index.ts` + 15 个角色模块、`rules/{modifiers,damage,trap,alliance,weather,artifacts}.ts`、`flow/{setup,turn,pending}.ts`、`flow/commands/{attack,defense,gamble,skill,ally,misc,query,index}.ts`、`core/{constants,player,units}.ts`、`modes/{classic,match,worldcup,league,brawl,constants}.ts`、`worldCup.ts`、`worldCupConstants.ts`、`league.ts`、`diceWar.ts`、`view.ts`、`types.ts`；`src/solo/logic/{solo,soloCombat,soloConstants}.ts`；`src/composables/{useGameController,useLeagueController,useWorldCupController,useBrawlController}.ts`；`src/App.vue`（仅模式分流与存档键）；`package.json`。
 2. `docs/KNOWN_BUGS.md`（全文）。
 3. `docs/classic-refactor-plan.md`（全文）。
 4. `docs/archive/INDEX.md`（全文）。
@@ -913,4 +913,4 @@
 
 **产品裁决（7 条，已于 2026-11-22 全部裁决并落地）**：见 11.4；T-4a/T-6a 的补充结论见 11.6。
 
-**未验证项（诚实说明）**：① T-1 已由 `flow/attack-gate.test.ts` 3 条 + 联赛 2 条 + 16 条回放重录覆盖，不再是静态推断；② 第 13.3 节用例数已按 `npm run test` 实际输出校准（28 文件 / 311 用例）；③ 角色「无测试」的判断基于测试文件里是否出现该角色名/技能名，仍可能漏掉按 id 隐式覆盖的用例。
+**未验证项（诚实说明）**：① T-1 已由 `flow/attack-gate.test.ts` 3 条 + 联赛 2 条 + 16 条回放重录覆盖，不再是静态推断；② 第 13.3 节用例数已按 `npm run test` 实际输出校准（28 文件 / 314 用例）；③ 角色「无测试」的判断基于测试文件里是否出现该角色名/技能名，仍可能漏掉按 id 隐式覆盖的用例。

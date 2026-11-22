@@ -1,6 +1,6 @@
 // 角色插件公共工具
 //
-// 插件契约(见 docs/classic-refactor-plan.md §4.4):
+// 插件契约(见 docs/classic-refactor-plan.md §7（加/改角色）+ characters/index.ts):
 //   必须是「无状态对象」: 实例上不许存状态, 不许 instanceof 分发, 不许继承抽基类。
 //   所有状态都在 player 上(char 存角色私有, effects/relations/resources 存通用)。
 
@@ -10,13 +10,6 @@ import {
   friendlyTargets,
 } from "../core/units.js";
 import type { Ctx, Player } from "../types.js";
-
-/** 除自己以外的存活玩家 uid */
-export function otherAliveUids(ctx: Ctx, player: Player): number[] {
-  return ctx.state.players
-    .filter((p) => p.alive && p.uid !== player.uid)
-    .map((p) => p.uid);
-}
 
 /** 敌方英雄 uid（只能指定角色的技能用） */
 export function enemyHeroUids(ctx: Ctx, player: Player): number[] {
@@ -88,11 +81,6 @@ export function baseCanUse(ctx: Ctx, player: Player): boolean {
   return true;
 }
 
-/** 被动技不可主动释放 */
-export function neverUsable(): boolean {
-  return false;
-}
-
 /**
  * 「现在能不能点」的附加门槛(回合数 / 阶段)。
  *
@@ -113,9 +101,4 @@ export function withTurnGate(
     if (ctx.state.round < minRound) return false;
     return true;
   };
-}
-
-/** 技能专用: 不能对自己以外无目标时返回空,由命令层判定 */
-export function defaultPurpose(characterId: number, tag?: string): string {
-  return tag ? `skill:${tag}` : `skill:${characterId}`;
 }

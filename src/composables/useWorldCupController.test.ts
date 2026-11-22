@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { useWorldCupController } from "./useWorldCupController.js";
-import { getCtx } from "../game/api.js";
+import { getCtx, save } from "../game/api.js";
 
 /**
  * VB-20 回归：世界杯击杀对手后必须离开比赛桌进换人界面。
@@ -114,5 +114,53 @@ describe("useWorldCupController — 击杀后换人(VB-20)", () => {
     expect(after.substitutionPending).toBe(false);
     expect(c.gameState.players.every((p) => p.alive)).toBe(true);
     expect(c.gameState.players.every((p) => p.hp === p.maxHp)).toBe(true);
+  });
+});
+
+describe("useWorldCupController — 同角色命名(KB-7)", () => {
+  it("双方同角色时两队队名不互相覆盖（按 uid 命名）", () => {
+    const c = startGroupMatch();
+    // 强制对手与玩家同角色：重开第 1 场小组赛，对手角色指向玩家角色
+    c.wcState._groupOpponentChars = [1, 1, 1];
+    c.startNextGroupMatch(1);
+
+    const ms = c.matchState.value;
+    if (!ms) throw new Error("重开后应仍有比赛状态");
+    expect(ms.opponentCharId).toBe(ms.playerCharId);
+
+    const player = c.gameState.players.find((p) => p.uid === ms.playerUid);
+    const opponent = c.gameState.players.find((p) => p.uid === ms.opponentUid);
+    expect(player?.name).toBe("测试队");
+    expect(opponent?.name).toBe("西班牙");
+    expect(c.currentPlayerName.value).toBe("测试队");
+    expect(c.currentOpponentName.value).toBe("西班牙");
+    expect(c.currentPlayerName.value).not.toBe(c.currentOpponentName.value);
+  });
+});
+
+describe("useWorldCupController — 读档兼容", () => {
+  it("读档 matchState 缺 isGroupStage：按 wcState.phase 判定，不得把小组赛当淘汰赛", () => {
+    const c = startGroupMatch();
+    const ms = c.matchState.value;
+    if (!ms) throw new Error("测试局面没有比赛状态");
+
+    // 模拟旧档：matchState 段没有 isGroupStage 字段
+    const savedMatch = JSON.parse(JSON.stringify(ms)) as Record<string, unknown>;
+    delete savedMatch.isGroupStage;
+    const savedWcState = JSON.parse(
+      JSON.stringify(c.wcState),
+    ) as Record<string, unknown>;
+
+    const restoredController = useWorldCupController();
+    const ok = restoredController.restoreWorldCup({
+      gameState: save(c.gameState),
+      wcSetup: {},
+      wcState: savedWcState,
+      matchState: savedMatch,
+    });
+
+    expect(ok).toBe(true);
+    expect(restoredController.wcState.phase).toBe("group");
+    expect(restoredController.matchState.value?.isGroupStage).toBe(true);
   });
 });

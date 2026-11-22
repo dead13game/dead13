@@ -19,6 +19,9 @@
 | KB-12 | 点球需要手动把 `matchOver` 改回 false 才能推进 | ✅ 已修 | `executePenaltyRound` 不再依赖 `matchOver` |
 | KB-13 | 世界杯模式「保存并退出」失败（无反应/控制台 DataCloneError），其他模式正常 | ✅ 已修 | 世界杯控制器用 `reactive(match)` 驱动 UI，而 `match.serialize()` 里的 `structuredClone` 无法克隆 Vue Proxy。改为纯逻辑层递归 `clonePlain()`，保留 `Infinity`/`undefined`。回归 `modes/match.test.ts` ›「reactive 包装的 match 也能序列化（世界杯存档回归）」 |
 | KB-14 | T-1 改阶段判定后，AI 仍按 `round >= 4` 判断「能攻击」，第 4 回合会尝试攻击被拒、空转 | ✅ 已修 | `ai/index.ts canAttackAi` 改为统一 `phase !== PEACE`（所有模式都已是阶段判定）；回归 `ai/ai.test.ts` 2 条 |
+| KB-15 | 世界杯双方同角色时，两队队名都变成对手名（概率约 18.5%） | ✅ 已修 | `labelPlayers` / `currentPlayerName` / `currentOpponentName` 改用稳定 `playerUid/opponentUid`；回归 `useWorldCupController.test.ts` ›「双方同角色时两队队名不互相覆盖（按 uid 命名）」 |
+| KB-16 | 世界杯旧档缺 `matchState.isGroupStage` 时被当成淘汰赛，小组赛 90 平会进加时到 120 | ✅ 已修 | 缺失时按 `wcState.phase === "group"` 判定；回归 `useWorldCupController.test.ts` ›「读档 matchState 缺 isGroupStage…」 |
+| KB-17 | 玩家队名与 AI 队重名时，小组出现两支同名队 | ✅ 已修 | `createWorldCupState` 的 opponent override 去重、剔除玩家名、不足补「对手N」；回归 `worldCup.test.ts` ›「玩家队名与 AI 队重名时小组不出现两支同名队」 |
 
 ## v3.5 修复与新增（2026-10）
 

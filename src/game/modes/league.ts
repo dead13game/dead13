@@ -140,7 +140,7 @@ export function createLeagueMatchMode({
       if (roundNo > info.maxRounds) {
         ctx.dev(CAT.STATE, `联赛回合上限: 第${roundNo}回合 > ${info.maxRounds}`);
         hooks.onRoundLimit?.();
-        ctx.state.turn.suspend = true;
+        ctx.turn.suspend();
         return "halt";
       }
 
@@ -195,7 +195,7 @@ export function createLeagueMatchMode({
         alivePlayers: alive.map((p) => p.name),
       });
       hooks.onTeamWipe?.(survivingTeam);
-      ctx.state.turn.suspend = true;
+      ctx.turn.suspend();
       return survivingTeam;
     },
   };

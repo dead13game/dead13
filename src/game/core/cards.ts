@@ -89,10 +89,3 @@ export function shuffleDeck(deck: Card[]): Card[] {
 export function drawCards(deck: Card[], n = 1) {
   return draw(deck, n);
 }
-
-export const cardDisplay = display;
-
-/** 复制一张牌(避免共享引用穿越存档/快照) */
-export function cloneCard<T extends Card>(card: T | null): T | null {
-  return card ? { ...card } : null;
-}

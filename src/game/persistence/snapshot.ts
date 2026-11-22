@@ -5,8 +5,8 @@
 //   - 存档点自身不入快照(避免递归),读档后该玩家的存档点按旧行为被清空
 //   - 恢复用 Object.assign 原地覆盖,保持 player 对象引用稳定(Vue 响应式前提)
 
-import { STEP } from "../core/constants.js";
 import { clonePlain } from "./schema.js";
+import { clearPending } from "../flow/pending.js";
 import type {
   Card,
   Ctx,
@@ -86,8 +86,7 @@ export function restoreState(ctx: Ctx, snap: PlayerSavepoint): boolean {
   state.peaceRounds = saved.peaceRounds;
 
   // 读档后一定回到行动步(旧实现同样强制重置)
-  state.pending = null;
-  state.step = STEP.PICK_ACTION;
+  clearPending(state);
 
   ctx.mode?.checkGameOver?.(ctx);
   return true;

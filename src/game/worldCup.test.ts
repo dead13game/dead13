@@ -86,3 +86,18 @@ describe("世界杯小组赛积分", () => {
     expect(rank).toBe(1);
   });
 });
+
+describe("世界杯小组赛对手名单", () => {
+  it("玩家队名与 AI 队重名时小组不出现两支同名队", () => {
+    // 外部传入的对手名可能撞上玩家队名
+    const state = createWorldCupState("我的队", ["我的队", "乙队", "丙队"]);
+    const names = state.groupTeams.map((t) => t.name);
+
+    expect(names).toHaveLength(4);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names[0]).toBe("我的队");
+    // 剔除重名后不足 3 支，用「对手N」补位
+    expect(names.slice(1)).toEqual(["乙队", "丙队", "对手1"]);
+    expect(state._usedOpponents).toEqual(["乙队", "丙队", "对手1"]);
+  });
+});

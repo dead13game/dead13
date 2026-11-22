@@ -33,28 +33,6 @@ export function createSeededRandom(seed: number): () => number {
 }
 
 /**
- * 安装种子随机源。
- * @param seed
- * @param sink 传入数组则记录每次返回值(用于回放)
- * @returns 还原函数
- */
-export function installSeededRandom(
-  seed: number,
-  sink?: number[],
-): () => void {
-  const original = Math.random;
-  const rng = createSeededRandom(seed);
-  Math.random = () => {
-    const v = rng();
-    if (sink) sink.push(v);
-    return v;
-  };
-  return function restore(): void {
-    Math.random = original;
-  };
-}
-
-/**
  * 回放用随机源:按录制序列逐位返回;可以随时拨动游标。
  */
 export function installReplayRandom(recorded: number[]): ReplayRandomHandle {
@@ -80,21 +58,4 @@ export function installReplayRandom(recorded: number[]): ReplayRandomHandle {
       return pos;
     },
   };
-}
-
-/** 由 seed 派生角色阵容(不消耗 rng,避免适配器实现差异影响随机序列) */
-export function pickChars(
-  seed: number,
-  count: number,
-  availableIds: readonly number[],
-): number[] {
-  const pool = [...availableIds];
-  let s = (seed * 2654435761 + 12345) >>> 0;
-  const picks: number[] = [];
-  for (let i = 0; i < count && pool.length > 0; i++) {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    const idx = s % pool.length;
-    picks.push(pool.splice(idx, 1)[0]);
-  }
-  return picks;
 }

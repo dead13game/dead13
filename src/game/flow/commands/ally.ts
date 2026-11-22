@@ -4,7 +4,11 @@ import { display } from "../../core/cards.js";
 import { CAT } from "../../core/log.js";
 import { PENDING } from "../pending.js";
 import { applyDamage, dissolveAlliance } from "../../rules/damage.js";
-import { allianceTargets, formAlliance } from "../../rules/alliance.js";
+import {
+  BETRAYAL_PENALTY_TURNS,
+  allianceTargets,
+  formAlliance,
+} from "../../rules/alliance.js";
 import { resetAttackStreak } from "../../characters/helpers.js";
 import { currentPlayer, isIdle } from "./query.js";
 import { askPending } from "./pending-data.js";
@@ -101,7 +105,7 @@ export function betray(ctx: Ctx): boolean {
   for (const c of player.defensePile) c.faceUp = true;
   if (player.trap) player.trap.faceUp = true;
   if (player.bait) player.bait.faceUp = true;
-  player.relations.betrayalPenalty = 10;
+  player.relations.betrayalPenalty = BETRAYAL_PENALTY_TURNS;
   player.relations.allianceTurns = 0;
   dissolveAlliance(ctx, player);
 
@@ -118,7 +122,7 @@ export function betray(ctx: Ctx): boolean {
   }
 
   ctx.log(
-    `${player.name} 背刺惩罚：10回合不可结盟，防御/陷阱全明，被打伤害+2`,
+    `${player.name} 背刺惩罚：${BETRAYAL_PENALTY_TURNS}回合不可结盟，防御/陷阱全明，被打伤害+2`,
   );
   state.grave.push(card);
   if (!state.gameOver) ctx.turn.pass();

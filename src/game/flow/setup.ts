@@ -7,6 +7,7 @@ import { CAT } from "../core/log.js";
 import { createRng } from "../core/rng.js";
 import { setupWeatherDeck } from "../rules/weather.js";
 import { characterStateFor, CHARACTERS } from "../characters/index.js";
+import { clearPending } from "./pending.js";
 import type { GameState, ModeAdapter, Rng } from "../types.js";
 
 /** 全新的空局面(纯数据,可 JSON 化) */
@@ -50,7 +51,8 @@ export function createGameState(): GameState {
 
     mode: null,
 
-    // 兼容字段:UI/动画直接读它们,P6 收敛到 pending.data
+    // 兼容字段:UI/动画直接读它们。这些字段已入存档 schema 与回放投影,
+    // 删除属破坏性变更(不只是内部收敛)。
     pendingAttackCard: null,
     pendingVentiCards: null,
     scryCards: null,
@@ -105,8 +107,7 @@ export function initGame(state: GameState, options: InitGameOptions): GameState 
   state.drawSeq = 0;
   state.currentPlayerIndex = 0;
   state.phase = PHASE.SETUP;
-  state.step = STEP.PICK_ACTION;
-  state.pending = null;
+  clearPending(state);
   state.deck = [];
   state.grave = [];
   state.weatherDeck = [];
@@ -170,7 +171,6 @@ export function initGame(state: GameState, options: InitGameOptions): GameState 
   state.peaceRounds = peaceRounds;
 
   state.round = startRound;
-  state.step = STEP.PICK_ACTION;
 
   if (!forcePeace && startRound > peaceRounds) {
     state.phase = PHASE.NORMAL;

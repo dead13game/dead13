@@ -10,7 +10,7 @@
 //   - 劣势补偿：存活人数差 X，劣势方每个存活英雄攻防 +2X（普攻与防御牌各 +2X；
 //     每回合开始按当时人数差重算，塔/无人机不吃，人数相等则清零）
 
-import { PHASE, STEP } from "../core/constants.js";
+import { PHASE } from "../core/constants.js";
 import { CAT } from "../core/log.js";
 import { applyDamage } from "../rules/damage.js";
 import {
@@ -23,6 +23,7 @@ import {
   characterStateFor,
   CHARACTERS,
 } from "../characters/index.js";
+import { clearPending } from "../flow/pending.js";
 import type {
   Card,
   CharacterMeta,
@@ -145,9 +146,7 @@ function reviveHero(ctx: Ctx, p: Player) {
   p.trap = null;
   p.bait = null;
   p.respawnRound = 0;
-  // types.ts 把 revivedThisRound 声明成 number（注释语义是 boolean，中心契约笔误）；
-  // 不改中心类型，用 Object.assign 写入布尔值（运行时与直接赋值等价）。
-  Object.assign(p, { revivedThisRound: true });
+  p.revivedThisRound = true;
 
   ctx.deck.ensure(3);
   const cards = ctx.deck.draw(3);
@@ -181,8 +180,7 @@ export function orderBrawlHeroes(ctx: Ctx) {
   state.players.splice(0, state.players.length, ...keyed.map((k) => k.p));
   state.players.forEach((p, i) => {
     p.index = i;
-    // 同上：revivedThisRound 的契约类型与运行时不符
-    Object.assign(p, { revivedThisRound: false });
+    p.revivedThisRound = false;
   });
   ctx.devDebug(
     CAT.STATE,
@@ -295,8 +293,7 @@ export function createBrawlMode({
     if (state.gameOver) return;
     state.gameOver = true;
     state.phase = PHASE.GAME_OVER;
-    state.step = STEP.PICK_ACTION;
-    state.pending = null;
+    clearPending(state);
     state.winnerIndex =
       winnerTeam == null
         ? -1

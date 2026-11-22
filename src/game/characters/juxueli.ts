@@ -48,7 +48,7 @@ export default {
     const data = pending.data as InvestigateData | null;
     const target = unitByUid(state, data?.targetUid ?? null);
     if (!target?.alive) {
-      state.pending = null;
+      ctx.clearPending();
       if (!state.gameOver) ctx.turn.pass();
       return;
     }
@@ -57,7 +57,7 @@ export default {
     const trap = target.trap;
     if (!trap) {
       ctx.log(`${target.name} 没有陷阱`);
-      state.pending = null;
+      ctx.clearPending();
       if (!state.gameOver) ctx.turn.pass();
       return;
     }
@@ -86,7 +86,7 @@ export default {
       });
     }
 
-    state.pending = null;
+    ctx.clearPending();
     if (!state.gameOver) ctx.turn.pass();
   },
 } satisfies CharacterDef;

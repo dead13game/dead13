@@ -7,12 +7,13 @@
 //     → 模式回调 → 联盟倒计时 → 晚期钩子(DoT/偷牌) → 结束判定。
 //   - 冻结的玩家被跳过(递归推进)。
 
-import { PHASE, STEP } from "../core/constants.js";
+import { PHASE } from "../core/constants.js";
 import { CAT } from "../core/log.js";
 import { drawWeather, getCurrentWeather } from "../rules/weather.js";
 import { tickArtifactRounds } from "../rules/artifacts.js";
 import { dissolveAlliance } from "../rules/damage.js";
 import { roundStartHooks, turnStartHooks } from "../characters/index.js";
+import { clearPending } from "./pending.js";
 import type { Ctx, GameState, ModeAdapter } from "../types.js";
 
 /** 钩子分带:小于此优先级 = 结算前(月相),大于等于 = 结算后(DoT/偷牌) */
@@ -64,9 +65,7 @@ function pass(ctx: Ctx): void {
 }
 
 function extra(ctx: Ctx): void {
-  const state = ctx.state;
-  state.pending = null;
-  state.step = STEP.PICK_ACTION;
+  clearPending(ctx.state);
   const p = ctx.players.current();
   if (!p) return;
   ctx.log(`${p.name} 获得额外行动`);
@@ -82,8 +81,7 @@ function resyncToNextAlive(ctx: Ctx): void {
   while (next < state.players.length && !state.players[next].alive) next++;
   if (next < state.players.length && state.players[next]?.alive) {
     state.currentPlayerIndex = next;
-    state.pending = null;
-    state.step = STEP.PICK_ACTION;
+    clearPending(state);
   }
 }
 
@@ -124,8 +122,7 @@ function nextPlayer(ctx: Ctx, depth: number): void {
       return;
     }
 
-    state.pending = null;
-    state.step = STEP.PICK_ACTION;
+    clearPending(state);
     p.effects.ignoreTrapThisTurn = false;
     state.turn.savedBy = null; // 新回合:菜月昴可以再次存档(KB-9)
 
