@@ -135,22 +135,46 @@
 
     <!-- ═══ 战斗 ═══ -->
     <section v-else-if="uiMode === 'battle'" class="solo-battle">
-      <!-- 角色机制状态条（按当前角色显示，无机制不渲染） -->
-      <div v-if="mechanicStatus" class="char-mechanic">🧩 {{ mechanicStatus }}</div>
+      <!-- 角色机制状态条（按当前角色显示，无机制不渲染；点击查看机制说明） -->
+      <button
+        v-if="mechanicStatus"
+        class="char-mechanic"
+        :class="{ 'char-mechanic--active': mechanicDetailOpen && mechanicDetail }"
+        @click="mechanicDetailOpen = !mechanicDetailOpen"
+      >
+        🧩 {{ mechanicStatus }}
+      </button>
+      <div v-if="mechanicDetailOpen && mechanicDetail" class="status-detail">
+        <b class="status-detail__label">{{ mechanicDetail.label }}</b>
+        <span class="status-detail__text">{{ mechanicDetail.detail }}</span>
+        <button class="status-detail__close" @click="mechanicDetailOpen = false">×</button>
+      </div>
       <!-- 敌方信息 -->
       <div class="enemy-panel">
         <div class="enemy-avatar">{{ enemyEmoji(combat.enemyKey) }}</div>
-        <div class="enemy-name">
-          {{ combat.enemyName }}
-          <span v-if="enemyBuffLabel" class="enemy-buff">{{ enemyBuffLabel }}</span>
+        <div class="enemy-name">{{ combat.enemyName }}</div>
+        <!-- 敌方状态条（无状态不渲染；点标签展开说明，再点 / × 收起） -->
+        <div v-if="enemyStatuses.length" class="status-strip">
+          <button
+            v-for="chip in enemyStatuses"
+            :key="chip.id"
+            class="status-chip"
+            :class="['status-chip--' + chip.tone, { 'status-chip--active': selectedEnemyStatus === chip.id }]"
+            @click="toggleEnemyStatus(chip.id)"
+          >
+            {{ chip.label }}
+          </button>
+        </div>
+        <div v-if="selectedEnemyChip" class="status-detail">
+          <b class="status-detail__label">{{ selectedEnemyChip.label }}</b>
+          <span class="status-detail__text">{{ selectedEnemyChip.detail }}</span>
+          <button class="status-detail__close" @click="selectedEnemyStatus = null">×</button>
         </div>
         <div class="enemy-hp">
           <div class="hp-bar">
             <div class="hp-fill" :style="{ width: (combat.enemyHp / combat.enemyMaxHp) * 100 + '%' }"></div>
           </div>
           HP {{ combat.enemyHp }}/{{ combat.enemyMaxHp }}
-          <b v-if="combat.enemyShield">🛡{{ combat.enemyShield }}</b>
-          <span v-if="combat.enemyBuff?.kind === 'spirit'" class="enemy-spirit">🔥{{ combat.enemySpirit }}</span>
           <span v-if="enemyHpFlash" :key="enemyHpFlash.key" class="enemy-hp-flash">-{{ enemyHpFlash.dmg }}</span>
         </div>
         <!-- 敌方资源面板：行动力/抽牌数/牌堆 -->
@@ -189,6 +213,24 @@
           👹 敌方行动中…
         </div>
         <div class="round-info">回合 {{ combat.round }}/30</div>
+      </div>
+
+      <!-- 玩家状态条（无状态不渲染；点标签展开说明，再点 / × 收起） -->
+      <div v-if="playerStatuses.length" class="status-strip">
+        <button
+          v-for="chip in playerStatuses"
+          :key="chip.id"
+          class="status-chip"
+          :class="['status-chip--' + chip.tone, { 'status-chip--active': selectedPlayerStatus === chip.id }]"
+          @click="togglePlayerStatus(chip.id)"
+        >
+          {{ chip.label }}
+        </button>
+      </div>
+      <div v-if="selectedPlayerChip" class="status-detail">
+        <b class="status-detail__label">{{ selectedPlayerChip.label }}</b>
+        <span class="status-detail__text">{{ selectedPlayerChip.detail }}</span>
+        <button class="status-detail__close" @click="selectedPlayerStatus = null">×</button>
       </div>
 
       <!-- 抽 3 选 2：扑克选择 -->
@@ -491,11 +533,12 @@ import {
 import { describeSoloCard, soloCardCostLabel } from "./logic/soloCards.js";
 import { getSoloCharMeta, soloMechanicStatus } from "./logic/soloCharMeta.js";
 import type { SoloCharMeta } from "./logic/soloCharMeta.js";
+import { buildSoloMechanicDetail, buildSoloStatusView } from "./logic/soloStatus.js";
+import type { SoloMechanicDetail, SoloStatusChip } from "./logic/soloStatus.js";
 import { rollCardCandidates, shopCatalog } from "./logic/solo.js";
 import { SOLO_EVENTS, checkHint, checkSuccessRate } from "./logic/soloEvents.js";
 import type {
   SoloCombatState,
-  SoloEnemyBuff,
   SoloEventDef,
   SoloEventOption,
   SoloMapNode,
@@ -592,30 +635,49 @@ watch(
   },
 );
 
-// ---- 战斗内：角色机制状态条 + 敌方 BUFF 徽标 ----
+// ---- 战斗内：角色机制行（可点击查看说明） ----
 const mechanicStatus = computed<string>(() => {
   const c = combat.value;
   if (!c) return "";
   return soloMechanicStatus(player.value.charId, c) ?? "";
 });
+const mechanicDetailOpen = ref(false);
+const mechanicDetail = computed<SoloMechanicDetail | null>(() =>
+  buildSoloMechanicDetail(soloState),
+);
 
-/** 敌方 BUFF 徽标文案（null 不显示，由调用方 v-if 控制） */
-function enemyBuffBadge(buff: SoloEnemyBuff): string {
-  switch (buff.kind) {
-    case "spirit":
-      return "斗志";
-    case "thorns":
-      return `荆棘 ${buff.value}`;
-    case "shieldUp":
-      return `开局护盾 ${buff.value}`;
-    case "enrage":
-      return `狂暴 ${buff.value}`;
-  }
+// ---- 战斗内：双方状态条（纯逻辑派生，UI 只渲染；选中态双方各自独立）----
+const soloStatus = computed(() => buildSoloStatusView(soloState));
+const playerStatuses = computed<SoloStatusChip[]>(() => soloStatus.value.player);
+const enemyStatuses = computed<SoloStatusChip[]>(() => soloStatus.value.enemy);
+
+const selectedPlayerStatus = ref<string | null>(null);
+const selectedEnemyStatus = ref<string | null>(null);
+
+function togglePlayerStatus(id: string): void {
+  selectedPlayerStatus.value = selectedPlayerStatus.value === id ? null : id;
 }
-const enemyBuffLabel = computed<string>(() => {
-  const buff = combat.value?.enemyBuff;
-  return buff ? enemyBuffBadge(buff) : "";
-});
+function toggleEnemyStatus(id: string): void {
+  selectedEnemyStatus.value = selectedEnemyStatus.value === id ? null : id;
+}
+
+/** 选中的标签（状态消失后自动回落为 null，说明栏随之收起） */
+const selectedPlayerChip = computed<SoloStatusChip | null>(
+  () => playerStatuses.value.find((chip) => chip.id === selectedPlayerStatus.value) ?? null,
+);
+const selectedEnemyChip = computed<SoloStatusChip | null>(
+  () => enemyStatuses.value.find((chip) => chip.id === selectedEnemyStatus.value) ?? null,
+);
+
+// 换一场战斗（combat 对象被替换）时收起所有展开的说明栏，避免跨战斗残留
+watch(
+  () => soloState.combat,
+  () => {
+    mechanicDetailOpen.value = false;
+    selectedPlayerStatus.value = null;
+    selectedEnemyStatus.value = null;
+  },
+);
 
 // 音效桥接：监听 soloState.soundQueue → SoundManager 播放
 // 放在 setup 顶层（组件作用域内），卸载时 watch 自动清理，避免重复叠加；
