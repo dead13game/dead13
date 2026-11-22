@@ -298,6 +298,98 @@ describe("modes/match — 换人", () => {
   });
 });
 
+describe("modes/match — 换人名额(每队常规 3 次 / 加时 +1)", () => {
+  it("初始双方各 3 次;玩家连换 3 次后不能再换", () => {
+    const { ctx, mode } = makeMatch();
+    expect(mode.match.substitutionsLeft).toBe(3);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(3);
+
+    for (const [i, charId] of [3, 4, 5].entries()) {
+      killOpponent(ctx, mode, 3 + i);
+      expect(mode.canSubstitute()).toBe(true);
+      expect(mode.executeSubstitution(ctx, charId)).toBe(true);
+      mode.startNextLife(ctx);
+    }
+    expect(mode.match.substitutionsLeft).toBe(0);
+
+    // 第 4 次进球仍会进换人待处理,但名额已用尽
+    killOpponent(ctx, mode, 7);
+    expect(mode.match.substitutionPending).toBe(true);
+    expect(mode.canSubstitute()).toBe(false);
+    expect(mode.executeSubstitution(ctx, 9)).toBe(false);
+    expect(mode.match.playerCharId).toBe(5);
+  });
+
+  it("进入加时赛双方各 +1(共 4 次),还能再换 1 次;点球不再加", () => {
+    const { ctx, mode } = makeMatch();
+    mode.match.score = [1, 0];
+    killPlayer(ctx, mode, MATCH_CONFIG.knockoutRounds); // 1:1 → 加时
+    expect(mode.match.isExtraTime).toBe(true);
+    expect(mode.match.substitutionsLeft).toBe(4);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(4);
+
+    expect(mode.executeSubstitution(ctx, 3)).toBe(true);
+    expect(mode.match.substitutionsLeft).toBe(3);
+    expect(mode.executeOpponentSubstitution(ctx, 4)).toBe(true);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(3);
+
+    // 加时结束仍平分 → 点球;点球阶段不再加名额
+    mode.startNextLife(ctx);
+    mode.match.score = [1, 0];
+    killPlayer(ctx, mode, MATCH_CONFIG.totalRounds); // 1:1 → 点球
+    expect(mode.match.isPenaltyShootout).toBe(true);
+    expect(mode.match.substitutionsLeft).toBe(3);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(3);
+  });
+
+  it("双方计数独立:玩家换人不扣对手,对手连换 3 次后也不能换", () => {
+    const { ctx, mode, state } = makeMatch();
+
+    killOpponent(ctx, mode, 3);
+    expect(mode.executeSubstitution(ctx, 9)).toBe(true);
+    expect(mode.match.substitutionsLeft).toBe(2);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(3); // 玩家换人不扣对手
+
+    mode.startNextLife(ctx);
+    killOpponent(ctx, mode, 4);
+    // 对手不能换成玩家当前角色
+    expect(mode.executeOpponentSubstitution(ctx, 9)).toBe(false);
+    expect(mode.executeOpponentSubstitution(ctx, 8)).toBe(true);
+    const opp = requirePlayer(
+      state,
+      (p) => p.uid === mode.match.opponentUid,
+      "对手控制的角色",
+    );
+    expect(opp.characterId).toBe(8);
+    expect(opp.hp).toBe(opp.maxHp);
+    expect(mode.match.opponentSubstitutionsLeft).toBe(2);
+    expect(mode.match.substitutionsLeft).toBe(2); // 对手换人不扣玩家
+
+    // 对手名额用尽(已换 1 次,再换 2 次)
+    for (const [i, charId] of [10, 11].entries()) {
+      mode.startNextLife(ctx);
+      killOpponent(ctx, mode, 5 + i);
+      expect(mode.executeOpponentSubstitution(ctx, charId)).toBe(true);
+    }
+    expect(mode.match.opponentSubstitutionsLeft).toBe(0);
+    expect(mode.match.substitutionsLeft).toBe(2);
+
+    mode.startNextLife(ctx);
+    killOpponent(ctx, mode, 8);
+    expect(mode.canOpponentSubstitute()).toBe(false);
+    expect(mode.executeOpponentSubstitution(ctx, 13)).toBe(false);
+    expect(mode.match.opponentCharId).toBe(11);
+  });
+
+  it("小组赛也允许换人(不再按 isGroupStage 禁用)", () => {
+    const { ctx, mode } = makeMatch({ isGroupStage: true });
+    killOpponent(ctx, mode, 3);
+    expect(mode.canSubstitute()).toBe(true);
+    expect(mode.executeSubstitution(ctx, 9)).toBe(true);
+    expect(mode.match.substitutionsLeft).toBe(2);
+  });
+});
+
 describe("modes/match — 进球归属(KB-7)", () => {
   it("双方同角色时按 uid 判定,不会把对手进球算成玩家的", () => {
     const { ctx, mode, state } = makeMatch({

@@ -85,7 +85,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 102,
       chars: [6, 6, 6, 6], // 全员玛薇卡(被动技,只能靠圣言自明增伤)
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 16,
       script: [
         { type: "holyWord" }, // 消耗 8 击破 → 额外行动 + 圣遗物激活 2 回合
@@ -107,7 +107,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 103,
       chars: [1, 1, 1, 1],
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 12,
       script: [
         { type: "attack" },
@@ -126,7 +126,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 104,
       chars: [1, 1, 1, 1],
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 12,
       script: [
         { type: "attack" },
@@ -145,7 +145,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 105,
       chars: [1, 1, 1, 1],
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 12,
       script: [
         { type: "attack" },
@@ -218,7 +218,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 109,
       chars: [11, 11, 11, 11], // 全员菜月昴
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 20,
       script: [
         { type: "skill" },
@@ -261,7 +261,7 @@ export function buildScriptedCases(): ScriptedCase[] {
       seed: 111,
       chars: [2, 2, 2, 2], // 全员钟离
       weather: false,
-      startRound: 4,
+      startRound: 5,
       limit: 16,
       script: [
         { type: "skill" },

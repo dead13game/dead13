@@ -11,8 +11,9 @@ export function createClassicMode(): ModeAdapter {
     id: "classic",
     rules: {
       peaceRounds: 4,
-      attackGate: "round", // "round" = 经典按回合计,"phase" = 1v1 按阶段计
-      attackMinRound: 4,
+      // "phase" = 按阶段判定：PEACE(第 1–4 回合)禁攻，第 5 回合 NORMAL 才放行。
+      // 改用阶段判定是为了不再出现「第 4 回合仍和平但普攻已放行」的错位。
+      attackGate: "phase",
       alliance: true,
       allyMinPlayers: 4,
     },

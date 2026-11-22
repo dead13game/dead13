@@ -32,6 +32,9 @@
       >
         换人({{ subsLeft }})
       </button>
+      <span v-if="showSubBtn" class="wc-sb__subs-opp">
+        对手 {{ opponentSubsLeft }}
+      </span>
     </div>
 
     <!-- 点球比分 -->
@@ -61,6 +64,7 @@ interface Props {
   isGroupStage?: boolean;
   isExtraTime?: boolean;
   subsLeft?: number;
+  opponentSubsLeft?: number;
   canSub?: boolean;
   stageLabel?: string;
   penalty?: PenaltyScore | null;
@@ -75,6 +79,7 @@ const props = withDefaults(defineProps<Props>(), {
   isGroupStage: false,
   isExtraTime: false,
   subsLeft: 3,
+  opponentSubsLeft: 3,
   canSub: false,
   stageLabel: "",
   penalty: null,
@@ -82,7 +87,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 defineEmits<{ (e: "substitute"): void }>();
 
-const showSubBtn = computed(() => !props.isGroupStage && props.subsLeft >= 0);
+// 换人名额用尽就没有按钮；小组赛同样开放（T-7）
+const showSubBtn = computed(() => props.subsLeft > 0);
 const penaltyActive = computed(() => props.penalty !== null);
 </script>
 
@@ -174,6 +180,11 @@ const penaltyActive = computed(() => props.penalty !== null);
 .wc-sb__sub-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+.wc-sb__subs-opp {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
 }
 .wc-sb__penalty {
   width: 100%;

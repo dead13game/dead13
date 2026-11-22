@@ -7,6 +7,7 @@ import {
   POINTS,
   KNOCKOUT_NAMES,
   KNOCKOUT_OPPONENT_POOLS,
+  MATCH_CONFIG,
 } from "./worldCupConstants.js";
 import { CHARACTERS } from "./characters/index.js";
 
@@ -78,7 +79,7 @@ export interface WorldCupState {
   // 淘汰赛
   knockoutRound: string | null;
   knockoutOpponent: KnockoutOpponent | null;
-  // 换人（仅淘汰赛）
+  // 换人（兼容字段：真实名额按场记在 MatchState 上，这里只作存档兜底）
   substitutionsLeft: number;
   // 当前比赛引用
   currentMatch: unknown;
@@ -146,8 +147,8 @@ export function createWorldCupState(
     // 淘汰赛
     knockoutRound: null, // 'R16' | 'QF' | 'SF' | 'Final' | null
     knockoutOpponent: null, // { name, emoji, charId }
-    // 换人（仅淘汰赛）
-    substitutionsLeft: 3,
+    // 换人（兼容字段：真实名额按场记在 MatchState 上，这里只作存档兜底）
+    substitutionsLeft: MATCH_CONFIG.maxSubstitutions,
     // 当前比赛引用
     currentMatch: null,
     // v3.5：整届战绩（小组赛 + 淘汰赛，用于淘汰/夺冠总结）

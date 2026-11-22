@@ -15,9 +15,11 @@ import { CHARACTERS, characterStateFor } from "../characters/index.js";
 import { initGame } from "../flow/setup.js";
 import type {
   Card,
+  CharacterMeta,
   Ctx,
   ModeAdapter,
   ModeRules,
+  Player,
   Rng,
 } from "../types.js";
 
@@ -47,7 +49,10 @@ export interface MatchState {
   matchOver: boolean;
   winner: number | null;
   substitutionPending: boolean;
+  /** 玩家剩余换人次数（每场独立计数；进入加时赛 +1） */
   substitutionsLeft: number;
+  /** 对手剩余换人次数（与玩家独立；进入加时赛 +1） */
+  opponentSubstitutionsLeft: number;
   playerCharId: number;
   opponentCharId: number;
   // 稳定身份:initGame 按传入顺序分配 uid(i+1),换人不会改变它(KB-7)
@@ -116,6 +121,8 @@ export interface MatchMode extends Omit<ModeAdapter, "onMatchEnd" | "match"> {
   canSubstitute(): boolean;
   isSubstitutionValid(newCharId: number): boolean;
   executeSubstitution(ctx: Ctx, newCharId: number): boolean;
+  canOpponentSubstitute(): boolean;
+  executeOpponentSubstitution(ctx: Ctx, newCharId: number): boolean;
   skipSubstitution(ctx: Ctx): void;
   startNextLife(ctx: Ctx): void;
   executePenaltyRound(ctx: Ctx): PenaltyRoundResult | null;
@@ -152,6 +159,7 @@ export function createMatchMode({
     winner: null,
     substitutionPending: false,
     substitutionsLeft: MATCH_CONFIG.maxSubstitutions,
+    opponentSubstitutionsLeft: MATCH_CONFIG.maxSubstitutions,
     playerCharId,
     opponentCharId,
     // 稳定身份:initGame 按传入顺序分配 uid(i+1),换人不会改变它(KB-7)
@@ -257,19 +265,44 @@ export function createMatchMode({
       const player = ctx.state.players.find(
         (p) => p.uid === match.playerUid,
       );
-      if (player) {
-        player.characterId = charData.id;
-        player.hp = charData.hp;
-        player.maxHp = charData.hp;
-        // CharacterMeta.maxUses 契约上是可选，但 15 个角色插件全部声明了它；
-        // 与团战复活保持一致，用 0 兜底（技能次数槽是非可选的 number）
-        player.resources.skillUses = charData.maxUses ?? 0;
-        // 角色私有状态必须清零,否则新角色会继承上一个角色的斗志/月相(KB-11)
-        player.char = structuredClone(characterStateFor(charData.id));
-      }
+      if (player) applySubstitutionToPlayer(player, charData);
 
       ctx.state.messageLog.push(
         `🔄 换人：${charData.name} 上场！（剩余换人 ${match.substitutionsLeft} 次）`,
+      );
+      return true;
+    },
+
+    /**
+     * 对手换人(手动双步换人的第二步)。
+     * 计数与玩家独立:球员自己换人不影响对手的次数(T-7)。
+     */
+    canOpponentSubstitute(): boolean {
+      return (
+        match.substitutionPending &&
+        !match.matchOver &&
+        match.opponentSubstitutionsLeft > 0
+      );
+    },
+
+    executeOpponentSubstitution(ctx: Ctx, newCharId: number): boolean {
+      if (!mode.canOpponentSubstitute()) return false;
+      // 与玩家侧对称:对手不能换成玩家当前角色
+      if (newCharId === match.playerCharId) return false;
+      const charData = CHARACTERS[newCharId];
+      if (!charData) return false;
+
+      match.opponentCharId = newCharId;
+      match.opponentSubstitutionsLeft--;
+
+      // 用 uid 找对手:换人后 characterId 已不可靠(KB-7)
+      const opponent = ctx.state.players.find(
+        (p) => p.uid === match.opponentUid,
+      );
+      if (opponent) applySubstitutionToPlayer(opponent, charData);
+
+      ctx.state.messageLog.push(
+        `🔄 对手换人：${charData.name} 上场！（剩余换人 ${match.opponentSubstitutionsLeft} 次）`,
       );
       return true;
     },
@@ -376,10 +409,32 @@ function endMatch(
   return match.winner;
 }
 
+/**
+ * 换人落地:把新角色的面板写进该玩家。
+ * HP / 技能次数 / 角色私有状态全重置(KB-11:不清私有状态会让新角色继承上一个
+ * 角色的斗志/月相)。
+ */
+function applySubstitutionToPlayer(
+  player: Player,
+  charData: CharacterMeta,
+): void {
+  player.characterId = charData.id;
+  player.hp = charData.hp;
+  player.maxHp = charData.hp;
+  // CharacterMeta.maxUses 契约上是可选，但 15 个角色插件全部声明了它；
+  // 与团战复活保持一致，用 0 兜底（技能次数槽是非可选的 number）
+  player.resources.skillUses = charData.maxUses ?? 0;
+  // 角色私有状态必须清零,否则新角色会继承上一个角色的斗志/月相(KB-11)
+  player.char = structuredClone(characterStateFor(charData.id));
+}
+
 function startExtraTime(match: MatchState): null {
   match.isExtraTime = true;
   match.maxRounds = MATCH_CONFIG.totalRounds;
   match.substitutionPending = true;
+  // 加时赛每队再给 1 次换人(常规 3 + 加时 1 = 4);点球大战不再加
+  match.substitutionsLeft++;
+  match.opponentSubstitutionsLeft++;
   return null;
 }
 

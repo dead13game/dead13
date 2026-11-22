@@ -99,7 +99,15 @@ type DefenseCard = Card & {
   maxDefenseValue?: number;
 };
 
-/** 复活：满状态 + 3 张防御牌（被动叠层/技能次数/圣遗物全部重置） */
+/**
+ * 复活：满状态 + 3 张防御牌。
+ *
+ * - 重置：HP 回满、技能次数回满、角色私有状态（`p.char`）清零、防御区/陷阱清空。
+ * - 保留：圣遗物**不重置**——圣言次数 `holyWordUses` 与击破次数 `breakCount`
+ *   保持复活前的数值，死亡不损失已积累的次数/层数。
+ * - 激活取消（T-4a）：死亡会打断圣遗物 buff，故仍清 `artifact.active=false`、
+ *   `artifact.roundsLeft=0`；保留的是次数与击破，不是已生效的激活状态。
+ */
 function reviveHero(ctx: Ctx, p: Player) {
   const state = ctx.state;
   const meta: CharacterMeta | undefined = CHARACTERS[p.characterId];
@@ -108,8 +116,7 @@ function reviveHero(ctx: Ctx, p: Player) {
   p.hp = p.maxHp;
   p.resources.skillUses = meta?.maxUses ?? 0;
   p.resources.loadUses = meta?.loadMaxUses ?? 0;
-  p.resources.holyWordUses = meta?.holyWordUses ?? 2;
-  p.resources.breakCount = 0;
+  // 圣遗物不重置：holyWordUses / breakCount 保留复活前数值（死亡只取消激活，见下）
   p.char = structuredClone(characterStateFor(p.characterId));
   p.effects = {
     frozenBy: null,
@@ -128,6 +135,7 @@ function reviveHero(ctx: Ctx, p: Player) {
     gamblePenalty: false,
     attackedThisRound: 0,
   };
+  // 死亡打断圣遗物激活（T-4a）：激活与剩余回合清零，但 holyWordUses / breakCount 不损失
   p.artifact.active = false;
   p.artifact.roundsLeft = 0;
   p.defensePile = [];

@@ -54,19 +54,11 @@ export default {
     player.resources.skillUses--;
     const baseDamage = 27;
     let damage = baseDamage;
-    const bonuses: { sun?: number; spirit?: number } = {};
+    const bonuses: { sun?: number } = {};
 
     if (ctx.state.currentWeather === "sun") {
       damage += 2;
       bonuses.sun = 2;
-    }
-    // 6 号角色的 stateSchema 把斗志初始化为 0，`!` 只做类型收窄，不改变运行时
-    if (player.characterId === 6) {
-      const spirit = player.char.fightingSpirit!;
-      if (spirit > 0) {
-        bonuses.spirit = spirit;
-        damage += spirit;
-      }
     }
 
     ctx.dev(

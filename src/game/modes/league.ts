@@ -13,8 +13,7 @@ import type { Ctx, ModeAdapter, ModeRules, Player } from "../types.js";
 /** 联赛单场规则（字段与 DC-1 / DC-2 修正一一对应） */
 export interface LeagueRules extends ModeRules {
   peaceRounds: number;
-  attackGate: "round";
-  attackMinRound: number;
+  attackGate: "phase";
   alliance: boolean;
   allyMinPlayers: number;
   besiege: boolean;
@@ -23,8 +22,8 @@ export interface LeagueRules extends ModeRules {
 
 export const LEAGUE_MATCH_RULES: LeagueRules = {
   peaceRounds: 4,
-  attackGate: "round",
-  attackMinRound: 4,
+  // 与经典一致按阶段判定：第 1–4 回合 PEACE 禁攻，第 5 回合 NORMAL 开战
+  attackGate: "phase",
   alliance: false, // DC-2
   allyMinPlayers: 99,
   besiege: true,

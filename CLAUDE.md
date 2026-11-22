@@ -154,7 +154,7 @@ npm run tauri:dev    # Tauri 桌面开发（前置：可用 Rust 工具链 + car
 > 源码为 TypeScript。约定见 [docs/ts-migration.md](docs/ts-migration.md)：类型导入必须 `import type`，import 一律保留 `.js` 后缀，禁止裸 `any`。
 > **注意：** 文中所有 `xxx.js` 是 import specifier 的写法，磁盘上的文件实体是 `xxx.ts`。
 
-**基线（2026-11）：** `npm run test` = 24 文件 / 285 用例全绿（vitest Duration < 2s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
+**基线（2026-11）：** `npm run test` = 27 文件 / 302 用例全绿（vitest Duration < 2s）；`npm run typecheck` = 0 错误；`npm run build` 通过。数字会随开发增长，验收以「全绿」为准，不以数字为准。
 
 ---
 
@@ -311,7 +311,7 @@ STEP:     由 pending 派生 = pickAction / attackShowCard / skillPickTarget / g
 
 | 工具 | 用途 |
 | --- | --- |
-| `npm run test` | 285 用例 / 24 文件（含 guard + 差分回放） |
+| `npm run test` | 302 用例 / 27 文件（含 guard + 差分回放） |
 | `window.__PIXI_APP__` | 浏览器控制台访问 PIXI Application 内部状态 |
 | `[game]` 日志 | 结构化 JSON；`window.__GAME_LOG_LEVEL__` 动态调级；事件表见 [classic-refactor-plan.md](docs/classic-refactor-plan.md) §16 |
 | `npm run build` | CI/发布前必须过；postbuild 负责内联与图片复制 |

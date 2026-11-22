@@ -44,6 +44,20 @@
 | VB-20 | 世界杯击杀对手后卡死：界面停在比赛桌，进不了换人面板，也不能结算 | ✅ 已修 | `createMatchMode` 解构了 `onAfterCheck` 却从未挂到 adapter 上，`routeAfterCheck` 永不触发、`uiMode` 停在 `match`（TB-1）。工厂补挂 `onAfterCheck: onAfterCheck ?? undefined`；回归 `src/game/modes/match.test.ts` ›「modes/match — onAfterCheck(世界杯赛程路由,VB-20)」3 条 + `src/composables/useWorldCupController.test.ts` ›「小组赛击杀对手 → 进入换人界面」/「跳过换人 → 新一命继续比赛」2 条 |
 | VB-21 | 天气固定循环可被背板，用户要求所有模式改回随机顺序 | ✅ 已改 | `drawWeather` 每回合从天气池独立随机抽（可连续重复，不保证 6 回合各来一次）；「下一位」在上一回合就已掷好，预览即结果。天气池只作取值来源，不再 shift/push。回归 `src/game/rules/rules.test.ts` ›「rules/weather — 每回合完全随机」6 条；回放基线 `fixtures/classic-v1.json.gz` 的 9 条 weather 用例按新规则重录快照（21 条无天气用例逐位一致，已在校验脚本里断言） |
 
+### 2026-11 设计裁决落地（T-1 ~ T-7）
+
+| ID | 变更 | 回归测试 / 说明 |
+| --- | --- | --- |
+| T-1 | 经典/联赛和平期改为**按阶段判定**：禁攻 1–4，第 5 回合开战 | `flow/attack-gate.test.ts` 3 条 + `modes/league.test.ts` 2 条；差分回放 16 条按 `startRound=5` 重录（30 条中其余 14 条逐位一致）。代价：10 条自动 classic 用例不再覆盖第 1–4 回合，早期和平期改由 attack-gate 测试覆盖 |
+| T-2 | 单机每回合出牌**保持无上限**（设计文档 §12.7 的「3 张」作废） | 无代码改动；GDD 11.4 |
+| T-3 | 骰子解说**保持现状**：无开关、需密钥、无本地兜底 | 无代码改动；GDD 11.4 |
+| T-4 | 团战复活**不重置**圣遗物次数与击破，只取消激活 | `modes/brawl.test.ts` ›「复活不重置圣遗物次数与击破，但取消激活（T-4）」 |
+| T-5 | 删除雷电将军「吃斗志」死分支（`characterId===6` 永不成立） | `characters/raiden.test.ts` 3 条（27 / 烈日 29 / 不随斗志变化） |
+| T-6 | 产品版本号 **3.6.0**，主菜单页脚显示 | `src/version.test.ts`：`package.json` 与 `APP_VERSION` 必须一致 |
+| T-7 | 世界杯换人：**每队常规 3 次，进加时 +1**；双方独立计数；小组赛开放 | `modes/match.test.ts` 4 条 + `persistence/save.test.ts` 2 条 + `useWorldCupController.test.ts` 2 条；顺带修复 UI 读 `wcState.substitutionsLeft` 与内核不同步（长期显示 999） |
+
+> T-1 改了共享规则，`classic-v1.json.gz` 的 16 条快照是**有意重录**，不是回归；重录只改 `startRound` 与快照，命令序列 / args / rng 游标保持旧基线。
+
 ### v3.5 新角色
 
 | id | 角色 | 机制 |

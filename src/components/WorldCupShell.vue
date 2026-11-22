@@ -11,7 +11,8 @@
           :max-rounds="matchState?.maxRounds || 90"
           :is-group-stage="matchState?.isGroupStage || false"
           :is-extra-time="matchState?.isExtraTime || false"
-          :subs-left="wcState.substitutionsLeft"
+          :subs-left="matchState?.substitutionsLeft ?? 0"
+          :opponent-subs-left="matchState?.opponentSubstitutionsLeft ?? 0"
           :can-sub="subsAvailable"
           :stage-label="stageLabel"
           :penalty="matchState?.penalty || null"
@@ -49,7 +50,11 @@
               ? matchState?.playerCharId || ''
               : matchState?.opponentCharId || ''
           "
-          :subs-left="wcState.substitutionsLeft"
+          :subs-left="
+            opponentSubPending
+              ? matchState?.opponentSubstitutionsLeft ?? 0
+              : matchState?.substitutionsLeft ?? 0
+          "
           :sub-title="opponentSubPending ? '对手换人' : '玩家换人'"
           @confirm="onSubConfirm"
           @skip="onSubSkip"
@@ -204,7 +209,7 @@
           >
         </div>
         <p class="wc-knockout-intro__info">
-          90回合制 · {{ MATCH_CONFIG.maxSubstitutions }}次换人机会
+          90回合制 · 每队常规 {{ MATCH_CONFIG.maxSubstitutions }} 次换人（进加时 +1）
         </p>
         <button class="wc-btn" @click="onStartKnockout">开始比赛</button>
       </div>
@@ -461,7 +466,9 @@ function handleWCSave(saveData: WorldCupSaveData): void {
     groupStandings: wcState.groupStandings,
     knockoutRound: wcState.knockoutRound,
     knockoutOpponent: wcState.knockoutOpponent,
-    substitutionsLeft: wcState.substitutionsLeft,
+    // 兼容字段：换人名额已按场记在 match 上，读档仍保留这个槽位
+    substitutionsLeft:
+      matchState.value?.substitutionsLeft ?? wcState.substitutionsLeft,
     _lastPlayerChar: wcState._lastPlayerChar,
     _groupOpponentChars: wcState._groupOpponentChars,
     _groupFinished: wcState._groupFinished,
@@ -544,10 +551,10 @@ const opponentCharName = computed<string>(() => {
 // 是否可以换人
 const subsAvailable = computed<boolean>(() => {
   if (!matchState.value) return false;
+  // 换人名额每队独立计入 match（小组赛也开放，不再按 isGroupStage 禁用）
   return (
     matchState.value.substitutionPending &&
-    wcState.substitutionsLeft > 0 &&
-    !matchState.value.isGroupStage
+    matchState.value.substitutionsLeft > 0
   );
 });
 

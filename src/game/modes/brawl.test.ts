@@ -145,6 +145,28 @@ describe("3v3 团战 — 复活", () => {
     expect(hero.char.chorus ?? 0).toBe(0);
     expect(state.players[0].uid).toBe(hero.uid);
   });
+
+  it("复活不重置圣遗物次数与击破，但取消激活（T-4）", () => {
+    const { state, ctx, mode } = newBrawl();
+    const hero = state.players.find((p) => p.teamId === 0);
+    if (!hero) throw new Error("测试局面缺少我方英雄");
+    hero.alive = false;
+    hero.hp = 0;
+    hero.respawnRound = 5;
+    hero.resources.holyWordUses = 1;
+    hero.resources.breakCount = 5;
+    hero.artifact.active = true;
+    hero.artifact.roundsLeft = 1;
+
+    state.round = 5;
+    mode.onNewRound(ctx, 5);
+
+    expect(hero.alive).toBe(true);
+    expect(hero.resources.holyWordUses).toBe(1);
+    expect(hero.resources.breakCount).toBe(5);
+    expect(hero.artifact.active).toBe(false);
+    expect(hero.artifact.roundsLeft).toBe(0);
+  });
 });
 
 describe("3v3 团战 — 60 回合判定", () => {

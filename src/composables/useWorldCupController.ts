@@ -16,7 +16,6 @@ import { createSession, load, getCtx } from "../game/api.js";
 import { createGameState } from "../game/flow/setup.js";
 import { createWorldCupMatchMode } from "../game/modes/worldcup.js";
 import { MATCH_CONFIG } from "../game/modes/constants.js";
-import { CHARACTERS } from "../game/characters/index.js";
 import { recordSound } from "../game/soundEvents.js";
 import type {
   KnockoutOpponent,
@@ -531,31 +530,9 @@ export function useWorldCupController() {
 
   /** 对手换人（第二步：更新对手角色并统一重置游戏） */
   function handleOpponentSubstitution(newCharId: number) {
-    if (!matchState.value) return;
-    const ms = matchState.value;
-    const oldOpponentCharId = ms.opponentCharId;
-
-    const opponent = gameState.players.find(
-      (p) => p.characterId === oldOpponentCharId,
-    );
-    const charData = CHARACTERS[newCharId];
-
-    if (opponent && charData) {
-      Object.assign(opponent, {
-        characterId: charData.id,
-        hp: charData.hp,
-        maxHp: charData.hp,
-      });
-      // 角色表里每个可选角色都声明了 maxUses；缺失时迁移前同样会写入 undefined
-      opponent.resources.skillUses = charData.maxUses as number;
-
-      gameState.messageLog.push(
-        `🔄 对手换人：${charData.name} 上场！（剩余换人 ${ms.substitutionsLeft - 1} 次）`,
-      );
-    }
-
-    ms.opponentCharId = newCharId;
-    ms.substitutionsLeft--;
+    if (!matchState.value || !matchMode || !gameCtx) return;
+    // 角色写入 / 独立计数都收在 match 模式里（T-7，便于单测）
+    matchMode.executeOpponentSubstitution(gameCtx, newCharId);
     opponentSubPending.value = false;
 
     startNextLife();

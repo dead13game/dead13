@@ -85,6 +85,7 @@
             📖 规则说明
             <span class="mode-btn__desc">查看游戏详细规则</span>
           </button>
+          <p class="app__version">v{{ APP_VERSION }}</p>
         </div>
       </div>
 
@@ -498,6 +499,7 @@ import { load } from "./game/api.js";
 import { createClassicMode } from "./game/modes/classic.js";
 import { AI_TEAM_NAMES } from "./game/worldCupConstants.js";
 import { EPIC_PROLOGUE } from "./data/epic.js";
+import { APP_VERSION } from "./version.js";
 import SoundManager from "./audio/SoundManager.js";
 
 /** 顶层模式路由：null = 停留在主菜单/足球子菜单 */
@@ -943,3 +945,13 @@ function onTitleClick(): void {
 
 <style src="./styles/app-global.css"></style>
 <style scoped src="./styles/app-scoped.css"></style>
+<style scoped>
+/* 主菜单底部版本号：玩家可见，但视觉权重低于模式按钮 */
+.app__version {
+  margin-top: 10px;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: rgba(0, 0, 0, 0.3);
+  text-align: center;
+}
+</style>

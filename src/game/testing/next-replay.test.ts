@@ -117,6 +117,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixtures", "classic-v1.json.gz");
 // 2026-11（VB-21）：天气由固定轮换改为每回合完全随机后，9 条 weather 用例的
 // 状态快照按新规则重录（命令序列与 rng 游标保持旧基线；21 条无天气用例逐位一致）。
+// 2026-11（T-1）：经典/联赛和平期改为按阶段判定后，16 条「第 4 回合攻击」用例
+// （10 条自动 classic + 6 条 script-*）按新规则以 startRound=5 重录 initial /
+// 每步 snap·logs·sounds / final（命令序列、args 与 rng 游标保持旧基线；
+// 其余 14 条用例逐位一致）。
 // 其余用例仍是旧适配器录制的原始快照。
 
 // 不变量:基线文件由 tests/record 脚本产出,结构见上方 Fixture 声明

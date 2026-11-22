@@ -7,6 +7,7 @@ import { attachTurnEngine } from "../flow/turn.js";
 import { defense, attack } from "../flow/commands.js";
 import { createClassicMode } from "../modes/classic.js";
 import { createMatchMode, restoreMatchMode } from "../modes/match.js";
+import { MATCH_CONFIG } from "../modes/constants.js";
 import { createSeededRng } from "../core/rng.js";
 import { createPlayerDefaults } from "../core/player.js";
 import { projectNext } from "../testing/projection-next.js";
@@ -19,6 +20,7 @@ interface SavedMatchData {
   score: number[];
   matchRound: number;
   substitutionsLeft: number;
+  opponentSubstitutionsLeft: number;
 }
 
 function makeClassic(chars = [1, 2, 6, 9]) {
@@ -166,7 +168,7 @@ describe("persistence/save — 存档往返", () => {
 });
 
 describe("persistence/save — 比赛进度", () => {
-  it("比赛比分/回合/换人次数随存档还原", () => {
+  it("比赛比分/回合/双方换人次数随存档还原", () => {
     const state = createGameState();
     const mode = createMatchMode({
       playerCharId: 1,
@@ -180,7 +182,8 @@ describe("persistence/save — 比赛进度", () => {
     mode.match.score = [3, 2];
     mode.match.matchRound = 47;
     state.round = 47;
-    mode.match.substitutionsLeft = 5;
+    mode.match.substitutionsLeft = 1;
+    mode.match.opponentSubstitutionsLeft = 2;
     state.players.find((p) => p.characterId === 1)!.alive = false;
     mode.checkGameOver(ctx);
 
@@ -190,6 +193,8 @@ describe("persistence/save — 比赛进度", () => {
     const savedMatch = save.mode.match as SavedMatchData;
     expect(savedMatch.score).toEqual([3, 3]); // 对手进球后
     expect(savedMatch.matchRound).toBe(state.round);
+    expect(savedMatch.substitutionsLeft).toBe(1);
+    expect(savedMatch.opponentSubstitutionsLeft).toBe(2);
 
     const restored = createGameState();
     const ok = deserializeGameState(restored, save, {
@@ -205,8 +210,37 @@ describe("persistence/save — 比赛进度", () => {
     const restoredMatch = restoredMode?.match as SavedMatchData;
     expect(restoredMatch.score).toEqual([3, 3]);
     expect(restoredMatch.matchRound).toBe(47);
-    expect(restoredMatch.substitutionsLeft).toBe(5);
+    expect(restoredMatch.substitutionsLeft).toBe(1);
+    expect(restoredMatch.opponentSubstitutionsLeft).toBe(2);
     // 读档后可以继续打
     expect(restored.turn.suspend).toBe(true);
+  });
+
+  it("旧档缺对手换人计数时回落到初始名额(兼容)", () => {
+    const state = createGameState();
+    const mode = createMatchMode({
+      playerCharId: 1,
+      opponentCharId: 2,
+      rng: createSeededRng(1),
+    });
+    initGame(state, { chars: [1, 2], startRound: 1, mode, forcePeace: true });
+
+    const save = JSON.parse(JSON.stringify(serializeGameState(state)));
+    // T-7 之前的存档没有 opponentSubstitutionsLeft 字段
+    delete (save.mode.match as Record<string, unknown>)
+      .opponentSubstitutionsLeft;
+
+    const restored = createGameState();
+    const ok = deserializeGameState(restored, save, {
+      modeFactory: (md) =>
+        restoreMatchMode(md as Parameters<typeof restoreMatchMode>[0], {
+          rng: createSeededRng(1),
+        }),
+    });
+    expect(ok).toBe(true);
+    const restoredMatch = restored.mode?.match as SavedMatchData;
+    expect(restoredMatch.opponentSubstitutionsLeft).toBe(
+      MATCH_CONFIG.maxSubstitutions,
+    );
   });
 });

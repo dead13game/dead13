@@ -4,8 +4,13 @@ import { createGameState, initGame } from "../flow/setup.js";
 import { createContext } from "../flow/context.js";
 import { attachTurnEngine } from "../flow/turn.js";
 import { createSeededRng } from "../core/rng.js";
-import { ally } from "../flow/commands.js";
-import { createLeagueMatchMode, computeDefenseReinforcement } from "./league.js";
+import { ally, attack } from "../flow/commands.js";
+import { PHASE } from "../core/constants.js";
+import {
+  createLeagueMatchMode,
+  computeDefenseReinforcement,
+  LEAGUE_MATCH_RULES,
+} from "./league.js";
 import type {
   LeagueCardBonusTable,
   LeagueMode,
@@ -76,6 +81,28 @@ describe("modes/league — 规则修正 DC-1/DC-2", () => {
     // 模拟第二场:同样从 initGame 进场,依旧和平期
     const second = makeLeague();
     expect(second.state.phase).toBe("peace");
+  });
+
+  it("和平期按阶段判定:attackGate=phase,且不再声明 attackMinRound", () => {
+    const { mode } = makeLeague();
+    expect(mode.rules.attackGate).toBe("phase");
+    expect(mode.rules.attackMinRound).toBeUndefined();
+    expect(LEAGUE_MATCH_RULES.attackGate).toBe("phase");
+    expect(LEAGUE_MATCH_RULES.peaceRounds).toBe(4);
+  });
+
+  it("第 4 回合仍处和平期 → 普攻被拒;第 5 回合开战才放行", () => {
+    const { ctx, state } = makeLeague();
+    state.round = 4;
+    expect(state.phase).toBe(PHASE.PEACE);
+    expect(attack(ctx)).toBe(false);
+    expect(state.messageLog).toContain("和平阶段禁止攻击");
+
+    // 6 人各行动一次 → 第 5 回合,roundStart 把 PEACE 切成 NORMAL
+    for (let i = 0; i < state.players.length; i++) ctx.turn.pass();
+    expect(state.round).toBe(5);
+    expect(state.phase).toBe(PHASE.NORMAL);
+    expect(attack(ctx)).toBe(true);
   });
 
   it("禁用结盟:6 人局也无法结盟", () => {
