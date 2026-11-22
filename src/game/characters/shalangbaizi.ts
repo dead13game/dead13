@@ -91,7 +91,8 @@ function droneAttack(ctx: Ctx, player: Player): void {
 
   drone.char.targetUid = target.uid;
   const env: AttackModifierEnv = {
-    kind: "attack",
+    // 标记为无人机：团战劣势攻防加成只给英雄，不给召唤物
+    kind: "drone",
     source: player,
     target,
     trapTriggered: false,

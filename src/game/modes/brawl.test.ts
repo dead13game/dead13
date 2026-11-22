@@ -5,6 +5,12 @@ import { createGameState } from "../flow/setup.js";
 import { createBrawlMode, initBrawlOrder } from "./brawl.js";
 import type { BrawlInfo, BrawlMode, BrawlModeRuntime } from "./brawl.js";
 import { createTowers, towersOf } from "../core/units.js";
+import {
+  ATTACK_MODIFIERS,
+  DEFENSE_MODIFIERS,
+  collectModifiers,
+  reduceModifiers,
+} from "../rules/modifiers.js";
 import type { GameState } from "../types.js";
 
 /**
@@ -166,6 +172,142 @@ describe("3v3 团战 — 复活", () => {
     expect(hero.resources.breakCount).toBe(5);
     expect(hero.artifact.active).toBe(false);
     expect(hero.artifact.roundsLeft).toBe(0);
+  });
+});
+
+describe("3v3 团战 — 劣势补偿（攻防 +2×人数差）", () => {
+  /** 让某队前 n 名英雄阵亡（不设 respawnRound，保持阵亡） */
+  function killHeroes(state: GameState, teamId: number, n: number) {
+    state.players
+      .filter((p) => p.teamId === teamId)
+      .slice(0, n)
+      .forEach((p) => {
+        p.alive = false;
+        p.hp = 0;
+      });
+  }
+
+  it("3v2：劣势方每个存活英雄 brawlBonus=2，优势方=0，且不再发防御牌", () => {
+    const { state, ctx, mode } = newBrawl();
+    killHeroes(state, 1, 1);
+    const defenseBefore = state.players.map((p) => p.defensePile.length);
+
+    mode.onNewRound(ctx, 2);
+
+    for (const p of state.players.filter((p) => p.teamId === 1 && p.alive)) {
+      expect(p.effects.brawlBonus).toBe(2);
+    }
+    for (const p of state.players.filter((p) => p.teamId === 0)) {
+      expect(p.effects.brawlBonus).toBe(0);
+    }
+    // 替换旧补给：不再发防御牌
+    expect(state.players.map((p) => p.defensePile.length)).toEqual(defenseBefore);
+    // 塔不吃劣势补偿（加成只写在存活英雄身上）
+    expect(state.towers?.every((t) => t.effects.brawlBonus === 0)).toBe(true);
+  });
+
+  it("3v1：劣势方每个存活英雄 brawlBonus=4", () => {
+    const { state, ctx, mode } = newBrawl();
+    killHeroes(state, 0, 2);
+
+    mode.onNewRound(ctx, 2);
+
+    const weaker = state.players.filter((p) => p.teamId === 0 && p.alive);
+    expect(weaker).toHaveLength(1);
+    weaker.forEach((p) => expect(p.effects.brawlBonus).toBe(4));
+    state.players
+      .filter((p) => p.teamId === 1)
+      .forEach((p) => expect(p.effects.brawlBonus).toBe(0));
+  });
+
+  it("人数相等时清零（上回合残留的加成不保留）", () => {
+    const { state, ctx, mode } = newBrawl();
+    state.players.forEach((p) => {
+      p.effects.brawlBonus = 6;
+    });
+
+    mode.onNewRound(ctx, 2);
+
+    state.players.forEach((p) => expect(p.effects.brawlBonus).toBe(0));
+  });
+
+  it("攻击管道：劣势方普攻 +2（3v2）/ +4（3v1），weather=false 无其它加成", () => {
+    const v2 = newBrawl();
+    killHeroes(v2.state, 1, 1);
+    v2.mode.onNewRound(v2.ctx, 2);
+    const attacker2 = v2.state.players.find((p) => p.teamId === 1 && p.alive);
+    const target2 = v2.state.players.find((p) => p.teamId === 0);
+    if (!attacker2 || !target2) throw new Error("测试局面缺少英雄");
+    const env2 = {
+      kind: "attack",
+      source: attacker2,
+      target: target2,
+      trapTriggered: false,
+      besieged: false,
+    };
+    expect(
+      reduceModifiers(v2.ctx, 5, collectModifiers(ATTACK_MODIFIERS), env2).total,
+    ).toBe(7);
+
+    const v1 = newBrawl();
+    killHeroes(v1.state, 1, 2);
+    v1.mode.onNewRound(v1.ctx, 2);
+    const attacker1 = v1.state.players.find((p) => p.teamId === 1 && p.alive);
+    const target1 = v1.state.players.find((p) => p.teamId === 0);
+    if (!attacker1 || !target1) throw new Error("测试局面缺少英雄");
+    const env1 = {
+      kind: "attack",
+      source: attacker1,
+      target: target1,
+      trapTriggered: false,
+      besieged: false,
+    };
+    expect(
+      reduceModifiers(v1.ctx, 5, collectModifiers(ATTACK_MODIFIERS), env1).total,
+    ).toBe(9);
+  });
+
+  it("无人机不吃劣势攻防加成", () => {
+    const { state, ctx, mode } = newBrawl();
+    killHeroes(state, 1, 1);
+    mode.onNewRound(ctx, 2);
+    const owner = state.players.find((p) => p.teamId === 1 && p.alive);
+    const target = state.players.find((p) => p.teamId === 0);
+    if (!owner || !target) throw new Error("测试局面缺少英雄");
+    expect(owner.effects.brawlBonus).toBe(2);
+
+    const droneEnv = {
+      kind: "drone",
+      source: owner,
+      target,
+      trapTriggered: false,
+      besieged: false,
+    };
+    expect(
+      reduceModifiers(ctx, 5, collectModifiers(ATTACK_MODIFIERS), droneEnv).total,
+    ).toBe(5);
+  });
+
+  it("防御管道：劣势方每张防御牌 +2（3v2）/ +4（3v1）", () => {
+    const v2 = newBrawl();
+    killHeroes(v2.state, 1, 1);
+    v2.mode.onNewRound(v2.ctx, 2);
+    const hero2 = v2.state.players.find((p) => p.teamId === 1 && p.alive);
+    if (!hero2) throw new Error("测试局面缺少英雄");
+    const env2 = { kind: "defense", source: hero2, target: null };
+    expect(
+      reduceModifiers(v2.ctx, 5, collectModifiers(DEFENSE_MODIFIERS), env2).total,
+    ).toBe(7);
+
+    const v1 = newBrawl();
+    killHeroes(v1.state, 1, 2);
+    v1.mode.onNewRound(v1.ctx, 2);
+    const hero1 = v1.state.players.find((p) => p.teamId === 1 && p.alive);
+    if (!hero1) throw new Error("测试局面缺少英雄");
+    const env1 = { kind: "defense", source: hero1, target: null };
+    expect(
+      reduceModifiers(v1.ctx, 5, collectModifiers(DEFENSE_MODIFIERS), env1).total,
+    ).toBe(9);
   });
 });
 

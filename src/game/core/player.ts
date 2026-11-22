@@ -61,6 +61,7 @@ export function createPlayerDefaults(): Player {
       dotTarget: null, // { uid, turns }
       damageBonus: {}, // uid → 额外伤害
       ignoreTrapThisTurn: false,
+      brawlBonus: 0, // 团战劣势攻防加成(每回合按存活人数差重算)
       savepoint: null, // 菜月昴存档快照(不参与普通序列化)
     },
 

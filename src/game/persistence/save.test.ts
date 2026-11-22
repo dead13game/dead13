@@ -132,6 +132,8 @@ describe("persistence/save — 存档往返", () => {
       breakCount: 0,
     });
     expect(p.relations.attackedThisRound).toBe(0);
+    // 团战劣势补偿字段在旧档里不存在，读档后补 0（每回合开始会重算）
+    expect(p.effects.brawlBonus).toBe(0);
     expect(p.char).toEqual({});
     expect(p.defensePile).toEqual([]);
   });

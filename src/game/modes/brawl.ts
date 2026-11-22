@@ -7,7 +7,8 @@
 //     塔数 ≥3 → 2 点；<3 → 3 点
 //   - 60 回合上限：拆塔数 → 存活英雄数 → 总血量（含塔）→ 平局
 //   - 围攻：同一目标本回合第 2 次起攻击伤害减半（塔也吃，无人机不吃）
-//   - 劣势补偿：人数差 X，劣势方每个英雄每回合 +X 防御牌（不含塔/无人机）
+//   - 劣势补偿：存活人数差 X，劣势方每个存活英雄攻防 +2X（普攻与防御牌各 +2X；
+//     每回合开始按当时人数差重算，塔/无人机不吃，人数相等则清零）
 
 import { PHASE, STEP } from "../core/constants.js";
 import { CAT } from "../core/log.js";
@@ -124,6 +125,8 @@ function reviveHero(ctx: Ctx, p: Player) {
     dotTarget: null,
     damageBonus: {},
     ignoreTrapThisTurn: false,
+    // 复活后清零；本回合的劣势补偿在复活之后重算（onNewRound 顺序保证）
+    brawlBonus: 0,
     savepoint: null,
   };
   p.relations = {
@@ -187,33 +190,26 @@ export function orderBrawlHeroes(ctx: Ctx) {
   );
 }
 
-/** 劣势方补给：人数差 X，劣势方每个英雄 +X 张防御牌 */
-function reinforceWeakerTeam(ctx: Ctx) {
+/** 劣势补偿：存活人数差 X，劣势方每个存活英雄攻防 +2X（每回合开始重算） */
+function applyDisadvantageBonus(ctx: Ctx) {
   const state = ctx.state;
+  // 先全部清零再按当前人数差重算：阵亡英雄也清，避免残留值在复活前继续生效
+  for (const p of state.players) p.effects.brawlBonus = 0;
   const c0 = teamAliveHeroes(state, 0).length;
   const c1 = teamAliveHeroes(state, 1).length;
   if (c0 === c1) return;
   const weaker = c0 < c1 ? 0 : 1;
   const diff = Math.abs(c0 - c1);
-  for (const p of teamAliveHeroes(state, weaker)) {
-    ctx.deck.ensure(diff);
-    const cards = ctx.deck.draw(diff);
-    cards.forEach((c) => {
-      const card: DefenseCard = {
-        ...c,
-        faceUp: false,
-        ownerUid: p.uid,
-        defenseValue: c.value,
-        maxDefenseValue: c.value,
-      };
-      p.defensePile.push(card);
-    });
-  }
+  const bonus = diff * 2;
+  const heroes = teamAliveHeroes(state, weaker);
+  for (const p of heroes) p.effects.brawlBonus = bonus;
   const name = weaker === 0 ? "我方" : "敌方";
-  ctx.log(`${name}处于劣势，每人获得 ${diff} 张防御牌`);
-  ctx.dev(CAT.STATE, `团战劣势补给: ${name} 每人 +${diff}`, {
-    weaker,
+  ctx.log(`${name}处于劣势，存活英雄攻防 +${bonus}`);
+  ctx.dev(CAT.STATE, `团战劣势补偿: ${name} 攻防 +${bonus}`, {
+    team: weaker,
     diff,
+    bonus,
+    heroes: heroes.map((p) => p.uid),
   });
 }
 
@@ -362,7 +358,7 @@ export function createBrawlMode({
     },
     info,
 
-    /** 每回合开始：复活 → 劣势补给 → 行动排序 */
+    /** 每回合开始：复活 → 劣势补偿 → 行动排序 */
     onNewRound(ctx: Ctx, round?: number) {
       const state = ctx.state;
       if (state.gameOver) return "halt";
@@ -383,7 +379,7 @@ export function createBrawlMode({
         if (p.alive) p.relations.attackedThisRound = 0;
       }
 
-      reinforceWeakerTeam(ctx);
+      applyDisadvantageBonus(ctx);
       orderBrawlHeroes(ctx);
       return undefined;
     },

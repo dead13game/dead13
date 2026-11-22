@@ -99,8 +99,9 @@ export function getNextAliveIndex(
 }
 
 export function canAttackAi(state: AiViewState): boolean {
-  if (state.matchContext) return state.phase !== PHASE.PEACE;
-  return state.round >= 4;
+  // 与 attack.ts 的门槛同一口径：所有模式（经典/世界杯/联赛/团战）都按阶段判定。
+  // 旧实现用 round>=4 兜底，T-1 后第 4 回合仍是 PEACE，AI 会尝试攻击被拒。
+  return state.phase !== PHASE.PEACE;
 }
 
 /**

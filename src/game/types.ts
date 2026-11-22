@@ -91,6 +91,11 @@ export interface PlayerEffects {
   /** uid → 额外伤害 */
   damageBonus: Record<string, number>;
   ignoreTrapThisTurn: boolean;
+  /**
+   * 团战劣势攻防加成 = 人数差 × 2（每回合开始按当时存活人数差重算，人数相等即 0）。
+   * 攻击管道与防御管道共用同一个值，见 rules/modifiers.ts 的 `brawl.disadvantage`。
+   */
+  brawlBonus: number;
   /** 菜月昴存档快照（结构见 persistence/snapshot.ts，不参与普通序列化） */
   savepoint: PlayerSavepoint | null;
 }

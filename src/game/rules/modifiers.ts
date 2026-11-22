@@ -12,6 +12,8 @@ import { applyArtifactBoost } from "./artifacts.js";
 import type { Ctx, Player } from "../types.js";
 
 export const PRIORITY = {
+  // 团战劣势补偿:人数差带来的加法加成,排在联赛卡牌之前(纯加法,顺序不影响结果)
+  DISADVANTAGE: 5,
   LEAGUE: 10,
   WEATHER: 20,
   MOON: 30,
@@ -94,6 +96,20 @@ function hasActiveAlliance(p: Player): boolean {
 // ── 攻击:加法群(顺序与旧 executeAttack 完全一致)──
 
 export const ATTACK_MODIFIERS: RulesModifier<AttackModifierEnv>[] = [
+  {
+    // 团战劣势补偿:人数差 X → 劣势方每个存活英雄普攻 +2X(每回合开始重算)
+    id: "brawl.disadvantage",
+    priority: PRIORITY.DISADVANTAGE,
+    apply(ctx, env, value) {
+      // 只给英雄：无人机等召唤物借用主人的 ATTACK_MODIFIERS，必须显式排除
+      if (env.kind === "drone") return value;
+      const bonus = env.source.effects.brawlBonus || 0;
+      if (bonus <= 0) return value;
+      ctx.log(`劣势方攻击+${bonus}`);
+      ctx.devDebug(CAT.ATTACK, `团战劣势补偿攻击 +${bonus} → ${value + bonus}`);
+      return value + bonus;
+    },
+  },
   {
     id: "league.attack",
     priority: PRIORITY.LEAGUE,
@@ -206,6 +222,18 @@ export const POST_TRAP_MODIFIERS: RulesModifier<AttackModifierEnv>[] = [
 // ── 防御:顺序与旧 executeDefense 一致 ──
 
 export const DEFENSE_MODIFIERS: RulesModifier<ModifierEnv>[] = [
+  {
+    // 团战劣势补偿:同一个 brawlBonus 也作用于每张防御牌点数
+    // (与黑市/满月/联盟同口径:每个执行防御者的牌各加一次)
+    id: "brawl.disadvantage",
+    priority: PRIORITY.DISADVANTAGE,
+    apply(ctx, env, value) {
+      const bonus = env.source.effects.brawlBonus || 0;
+      if (bonus <= 0) return value;
+      ctx.devDebug(CAT.DEFENSE, `团战劣势补偿防御 +${bonus} → ${value + bonus}`);
+      return value + bonus;
+    },
+  },
   {
     id: "weather.trade",
     priority: PRIORITY.WEATHER,
