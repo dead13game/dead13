@@ -281,6 +281,60 @@ export function startPlayerTurn(state: SoloState): void {
   if (ctx) charDef(state).hooks.onTurnStart?.(ctx);
 }
 
+/** 选牌预览（不改变状态）：UI 在玩家选满 2 张时显示，必须与 pickPoker 的算法完全一致 */
+export interface SoloPokerPreview {
+  /** 最终行动力（含奇偶累积 + 角色钩子加成） */
+  actionPoints: number;
+  /** 两张点数和 */
+  base: number;
+  /** 上回合累积的行动力加成（纳西妲奇偶） */
+  carryBonus: number;
+  /** 角色钩子带来的额外行动力（玛薇卡斗志等） */
+  hookBonus: number;
+  drawCount: number;
+  drawRank: string;
+  drawSuit: string;
+}
+
+/**
+ * 预览「选这两张当行动力」的结果。
+ * 与 `pickPoker` 同源：点数和 → 加上 `nextTurnApBonus` → 再过 `onPokerPicked` 钩子。
+ * 钩子只读不写（现有角色的 `onPokerPicked` 都是纯函数），因此可以安全地用于预览。
+ */
+export function previewPokerPick(
+  state: SoloState,
+  actionIdxA: number,
+  actionIdxB: number,
+): SoloPokerPreview | null {
+  const c = state.combat;
+  if (!c || c.phase !== "pick-poker") return null;
+  const poker = c.pendingPoker;
+  if (!poker || poker.length !== 3) return null;
+  if (actionIdxA === actionIdxB) return null;
+  if ([actionIdxA, actionIdxB].some((i) => i < 0 || i > 2)) return null;
+  const drawIdx = [0, 1, 2].find((i) => i !== actionIdxA && i !== actionIdxB);
+  if (drawIdx === undefined) return null;
+
+  const base = poker[actionIdxA].value + poker[actionIdxB].value;
+  const carryBonus = c.nextTurnApBonus || 0;
+  let ap = base + carryBonus;
+  const drawCount = poker[drawIdx].value;
+  const ctx = charCtx(state);
+  if (ctx) {
+    const patch = charDef(state).hooks.onPokerPicked?.(ctx, ap, drawCount);
+    if (patch && typeof patch.actionPoints === "number") ap = patch.actionPoints;
+  }
+  return {
+    actionPoints: ap,
+    base,
+    carryBonus,
+    hookBonus: ap - base - carryBonus,
+    drawCount,
+    drawRank: poker[drawIdx].rank!,
+    drawSuit: poker[drawIdx].suit!,
+  };
+}
+
 /**
  * 玩家从 3 张扑克中选 2 张作行动力，剩 1 张作抽牌数。
  * @param actionIdxA/B - 行动力扑克下标

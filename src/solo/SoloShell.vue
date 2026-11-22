@@ -254,12 +254,17 @@
           <div class="preview-row">
             <span>⚡ 行动力：<b>{{ pokerPreview.actionPoints }}</b></span>
             <span class="preview-detail">
-              （{{ pokerPreview.base }} + 斗志 {{ pokerPreview.spiritBonus }}）
+              （{{ pokerPreview.base
+              }}<template v-if="pokerPreview.carryBonus > 0">
+                + 奇偶 {{ pokerPreview.carryBonus }}</template
+              ><template v-if="pokerPreview.hookBonus > 0">
+                + 角色 {{ pokerPreview.hookBonus }}</template
+              >）
             </span>
           </div>
           <div class="preview-row">
             <span>🃏 抽牌数：<b>{{ pokerPreview.drawCount }}</b></span>
-            <span class="preview-detail">（{{ pokerPreview.drawCard }}{{ pokerPreview.drawSuit }}）</span>
+            <span class="preview-detail">（{{ pokerPreview.drawRank }}{{ pokerPreview.drawSuit }}）</span>
           </div>
           <div class="preview-actions">
             <button class="solo-btn solo-btn--primary" @click="confirmPokerPick">
@@ -531,6 +536,7 @@ import {
   SOLO_CHAPTERS,
 } from "./logic/soloConstants.js";
 import { describeSoloCard, soloCardCostLabel } from "./logic/soloCards.js";
+import { previewPokerPick } from "./logic/soloCombat.js";
 import { getSoloCharMeta, soloMechanicStatus } from "./logic/soloCharMeta.js";
 import type { SoloCharMeta } from "./logic/soloCharMeta.js";
 import { buildSoloMechanicDetail, buildSoloStatusView } from "./logic/soloStatus.js";
@@ -800,27 +806,13 @@ function onPickPoker(i: number): void {
 function resetPokerPick(): void {
   selectedActs.value = [];
 }
-/** 选牌数值预览（选满 2 张时显示） */
+/** 选牌数值预览（选满 2 张时显示）；算法与 pickPoker 同源，避免预览与实际结算不一致 */
 const pokerPreview = computed(() => {
   const c = combat.value;
   if (!c || c.phase !== "pick-poker" || selectedActs.value.length !== 2) {
     return null;
   }
-  const poker = c.pendingPoker;
-  if (!poker || poker.length !== 3) return null;
-  const [a, b] = selectedActs.value;
-  // 3 张里选 2 张，剩余那张必然是抽牌数
-  const drawIdx = [0, 1, 2].find((i) => !selectedActs.value.includes(i)) ?? 0;
-  const base = poker[a].value + poker[b].value;
-  const spiritBonus = Math.floor((c.charState.spirit ?? 0) / 5); // 每 5 层斗志 +1 行动力
-  return {
-    actionPoints: base + spiritBonus,
-    base,
-    spiritBonus,
-    drawCount: poker[drawIdx].value,
-    drawCard: poker[drawIdx].rank,
-    drawSuit: poker[drawIdx].suit,
-  };
+  return previewPokerPick(soloState, selectedActs.value[0], selectedActs.value[1]);
 });
 function confirmPokerPick(): void {
   const c = combat.value;

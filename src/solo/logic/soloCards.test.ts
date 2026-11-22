@@ -18,6 +18,7 @@ import {
   enemyResolve,
   pickPoker,
   playCard,
+  previewPokerPick,
   startCombat,
   startEnemyTurn,
 } from "./soloCombat.js";
@@ -599,6 +600,34 @@ describe("角色钩子接线（modifyShieldGain / onCardPlayed / onShockTick / o
   });
 });
 
+describe("选牌预览与 pickPoker 同源（回归）", () => {
+  it("预览包含奇偶累积与角色钩子加成，抽牌数取剩余那张，且不改状态", () => {
+    const s = createSoloState(6); // 玛薇卡：每 5 层斗志 +1 行动力
+    startCombat(s, "jie_toushou");
+    const c = s.combat!;
+    const poker = c.pendingPoker!;
+    c.charState.spirit = 12; // → +2
+    c.nextTurnApBonus = 6; // 奇偶累积
+
+    const p = previewPokerPick(s, 0, 1);
+    expect(p).not.toBeNull();
+    expect(p!.base).toBe(poker[0].value + poker[1].value);
+    expect(p!.carryBonus).toBe(6);
+    expect(p!.hookBonus).toBe(2);
+    expect(p!.actionPoints).toBe(p!.base + 6 + 2);
+    expect(p!.drawCount).toBe(poker[2].value);
+
+    // 预览必须是只读的
+    expect(c.nextTurnApBonus).toBe(6);
+    expect(c.charState.spirit).toBe(12);
+    expect(c.pendingPoker).toBe(poker);
+  });
+
+  it("选牌阶段之外返回 null", () => {
+    const s = createSoloState(6);
+    expect(previewPokerPick(s, 0, 1)).toBeNull();
+  });
+});
 describe("治愈 / 降行动力（回归）", () => {
   it("治愈：只回血，不对敌方造成伤害", () => {
     const s = battle();

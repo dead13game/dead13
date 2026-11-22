@@ -35,6 +35,7 @@
 | KB-28 | 事件结算直接写 `SOLO_EVENTS` 单例，`dead` / `gainedCard` / `removedCard` 跨局泄漏到后续事件 | ✅ 已修 | 结果只写 `outcome`，不改事件定义；回归 `soloEvents.test.ts` |
 | KB-29 | 旧档占位敌人 key（`normal/elite/boss`）与字符串 BUFF 读档后奖励结算抛错 | ✅ 已修 | `deserializeSolo` 迁移 key/BUFF，`awardBattleReward` 未知敌人按普通档兜底；回归 `soloChapters.test.ts` ›「旧档（占位敌人 key / 字符串 BUFF）…」 |
 | KB-30 | 升级 / 分配属性点时 `maxHp` 丢掉角色插件的 `maxHpMod` | ✅ 已修 | `gainExp` / `applyAttrPoints` 统一走 `maxHpOf`；回归 `soloCharacters.test.ts` ›「带 maxHpMod 的角色…」 |
+| KB-31 | 单机选牌预览的行动力漏算奇偶累积（`nextTurnApBonus`），纳西妲预览比实际少 | ✅ 已修 | 预览改为与 `pickPoker` 同源的纯函数 `previewPokerPick`（点数和 → 加累积 → 过 `onPokerPicked` 钩子），只读不改状态；回归 `soloCards.test.ts` ›「预览包含奇偶累积与角色钩子加成…」 |
 
 ## v3.5 修复与新增（2026-10）
 
